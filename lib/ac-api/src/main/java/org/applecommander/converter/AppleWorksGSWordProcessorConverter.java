@@ -66,64 +66,70 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                     handler.control(ruler.getSpacing());
                 }
                 textBlock.position(sa.offset());
-                DataBuffer header = textBlock.readBuffer(7);
-                FontChange firstFont = new FontChange(header.readUnsignedShort());
-                handler.font(firstFont.getFontFamily());
-                StyleByte firstStyle = new StyleByte(header.readUnsignedByte());
-                firstStyle.getStyles().forEach(handler::control);
-                int firstSize = header.readUnsignedByte();
-                if (firstSize != 0) {
-                    handler.control(Control.FONT_SIZE, firstSize);
-                }
-                StringBuilder sb = new StringBuilder();
-                while (textBlock.peekUnsignedByte() != 0x0d) {
-                    int ch = textBlock.readUnsignedByte();
-                    if (ch >= 0x01 && ch <= 0x07) {
-                        if (!sb.isEmpty()) {
-                            handler.text(sb.toString());
-                            sb.setLength(0);
-                        }
-                        switch (ch) {
-                            // Font change (ignored)
-                            case 0x01 -> {
-                                FontChange fontChange = new FontChange(textBlock.readUnsignedShort());
-                                handler.font(fontChange.getFontFamily());
-                            }
-                            // Style change
-                            case 0x02 -> {
-                                StyleByte style = new StyleByte(textBlock.readUnsignedByte());
-                                style.getStyles().forEach(handler::control);
-                            }
-                            // Size change
-                            case 0x03 -> {
-                                int fontSize = textBlock.readUnsignedByte();
-                                if (fontSize != 0) handler.control(Control.FONT_SIZE, fontSize);
-                            }
-                            // Color change (ignored)
-                            case 0x04 -> textBlock.readUnsignedByte();
-                            // Page token
-                            case 0x05 -> handler.control(Control.SHOW_PAGE_NUMBER);
-                            // Date token
-                            case 0x06 -> handler.control(Control.PRINT_DATE);
-                            // Time token
-                            case 0x07 -> handler.control(Control.PRINT_TIME);
-                        }
-                    }
-                    else if (ch == 0x09) {
-                        sb.append("\t");
-                    }
-                    else {
-                        sb.append(Character.toString(ch));
-                    }
-                }
-                textBlock.readUnsignedByte();   // consume the $0D
-                sb.append("\n");
-                handler.text(sb.toString());
+                processTextBlock(handler, textBlock);
                 if (sa.attributes() == 1) {
                     handler.control(Control.PAGE_BREAK);
                 }
             }
         }
+    }
+
+    /// Translate a Text Block into the appropriate event stream. The assumption is that
+    /// `textBlock` has been positioned at the start.
+    public void processTextBlock(EventHandler handler, DataBuffer textBlock) {
+        DataBuffer header = textBlock.readBuffer(7);
+        FontChange firstFont = new FontChange(header.readUnsignedShort());
+        handler.font(firstFont.getFontFamily());
+        StyleByte firstStyle = new StyleByte(header.readUnsignedByte());
+        firstStyle.getStyles().forEach(handler::control);
+        int firstSize = header.readUnsignedByte();
+        if (firstSize != 0) {
+            handler.control(Control.FONT_SIZE, firstSize);
+        }
+        StringBuilder sb = new StringBuilder();
+        while (textBlock.peekUnsignedByte() != 0x0d) {
+            int ch = textBlock.readUnsignedByte();
+            if (ch >= 0x01 && ch <= 0x07) {
+                if (!sb.isEmpty()) {
+                    handler.text(sb.toString());
+                    sb.setLength(0);
+                }
+                switch (ch) {
+                    // Font change (ignored)
+                    case 0x01 -> {
+                        FontChange fontChange = new FontChange(textBlock.readUnsignedShort());
+                        handler.font(fontChange.getFontFamily());
+                    }
+                    // Style change
+                    case 0x02 -> {
+                        StyleByte style = new StyleByte(textBlock.readUnsignedByte());
+                        style.getStyles().forEach(handler::control);
+                    }
+                    // Size change
+                    case 0x03 -> {
+                        int fontSize = textBlock.readUnsignedByte();
+                        if (fontSize != 0) handler.control(Control.FONT_SIZE, fontSize);
+                    }
+                    // Color change (ignored)
+                    case 0x04 -> textBlock.readUnsignedByte();
+                    // Page token
+                    case 0x05 -> handler.control(Control.SHOW_PAGE_NUMBER);
+                    // Date token
+                    case 0x06 -> handler.control(Control.PRINT_DATE);
+                    // Time token
+                    case 0x07 -> handler.control(Control.PRINT_TIME);
+                }
+            }
+            else if (ch == 0x09) {
+                sb.append("\t");
+            }
+            else {
+                sb.append(Character.toString(ch));
+            }
+        }
+        textBlock.readUnsignedByte();   // consume the $0D
+        sb.append("\n");
+        handler.text(sb.toString());
     }
 
     public List<SaveArray> readSaveArrays(DocumentSection section, DataBuffer data, final int count) {
