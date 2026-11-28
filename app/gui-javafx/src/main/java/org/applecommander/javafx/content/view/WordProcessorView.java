@@ -305,6 +305,14 @@ public class WordProcessorView extends FormattedTextView {
                 case ALIGN_CENTER -> styleTracker.setAlignment(TextAlignment.CENTER);
                 case ALIGN_RIGHT -> styleTracker.setAlignment(TextAlignment.RIGHT);
                 case ALIGN_JUSTIFY -> styleTracker.setAlignment(TextAlignment.JUSTIFY);
+                case PAGE_BREAK -> {
+                    textArea.appendText("\n");
+                    int start = textArea.getLength();
+                    textArea.appendText("---------- Page Break ----------");
+                    int end = textArea.getLength();
+                    textArea.appendText("\n");
+                    textArea.setStyle(start, end, "-fx-fill: gray;");
+                }
                 default -> {}
             }
         }

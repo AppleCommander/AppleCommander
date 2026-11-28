@@ -44,14 +44,12 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         // The names have been slightly altered to be more generic.
         for (DocumentSection section : List.of(DocumentSection.BODY, DocumentSection.HEADER, DocumentSection.FOOTER)) {
             final int count = data.readUnsignedShort();
-            System.out.printf("%s COUNT = $%04X\n", section, count);
             // Save Arrays
             List<SaveArray> saveArrays = readSaveArrays(section, data, count);
             final int maxRulerNum = saveArrays.stream()
                     .filter(sa -> sa.attributes() == 0)
                     .mapToInt(SaveArray::rulerNum)
                     .max().orElseThrow() + 1;
-            System.out.printf("maxRulerNum = %d\n", maxRulerNum);
             // Rulers
             List<Ruler> rulers = readRulers(section, data, maxRulerNum);
             // Text Blocks
@@ -62,21 +60,19 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                     textBlock = readTextBlock(section, data);
                     currentTextBlock = sa.textBlock();
                 }
-                Ruler ruler = rulers.get(sa.rulerNum());
-                handler.control(ruler.getJustification());
-                handler.control(ruler.getSpacing());
+                if (sa.attributes() == 0) {
+                    Ruler ruler = rulers.get(sa.rulerNum());
+                    handler.control(ruler.getJustification());
+                    handler.control(ruler.getSpacing());
+                }
                 textBlock.position(sa.offset());
-                System.out.printf("Reading Text Block @ $%04X\n", textBlock.position());
                 DataBuffer header = textBlock.readBuffer(7);
                 FontChange firstFont = new FontChange(header.readUnsignedShort());
-                System.out.printf("First font = $%04X (%d) %s\n", firstFont.fontFamilyID, firstFont.fontFamilyID,
-                        firstFont.getFontFamily());
                 handler.font(firstFont.getFontFamily());
                 StyleByte firstStyle = new StyleByte(header.readUnsignedByte());
                 firstStyle.getStyles().forEach(handler::control);
                 int firstSize = header.readUnsignedByte();
                 if (firstSize != 0) {
-                    System.out.printf("firstSize=%d\n", firstSize);
                     handler.control(Control.FONT_SIZE, firstSize);
                 }
                 StringBuilder sb = new StringBuilder();
@@ -91,8 +87,6 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                             // Font change (ignored)
                             case 0x01 -> {
                                 FontChange fontChange = new FontChange(textBlock.readUnsignedShort());
-                                System.out.printf("Font Change = $%04X (%d) %s\n", fontChange.fontFamilyID, fontChange.fontFamilyID,
-                                        fontChange.getFontFamily());
                                 handler.font(fontChange.getFontFamily());
                             }
                             // Style change
@@ -125,13 +119,15 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                 textBlock.readUnsignedByte();   // consume the $0D
                 sb.append("\n");
                 handler.text(sb.toString());
+                if (sa.attributes() == 1) {
+                    handler.control(Control.PAGE_BREAK);
+                }
             }
         }
     }
 
     public List<SaveArray> readSaveArrays(DocumentSection section, DataBuffer data, final int count) {
         List<SaveArray> saveArrays = new ArrayList<>();
-        System.out.printf("%s SaveArray = $%04X\n", section, data.position());
         while (saveArrays.size() < count) {
             DataBuffer saData = data.readBuffer(12);
             int textBlock = saData.readUnsignedShort();
@@ -140,8 +136,6 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
             int rulerNum = saData.readUnsignedShort();
             saData.readUnsignedShort();
             int numLines = saData.readUnsignedShort();
-            System.out.printf("SaveArray #%d: textBlock=%d, offset=$%04X, attributes=%d, rulerNum=%d, numLines=%d\n",
-                    saveArrays.size(), textBlock, offset, attributes, rulerNum, numLines);
             saveArrays.add(new SaveArray(textBlock, offset, attributes, rulerNum, numLines));
         }
         return saveArrays;
@@ -149,7 +143,6 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
 
     public List<Ruler> readRulers(DocumentSection section, DataBuffer data, final int maxRulerNum) {
         List<Ruler> rulers = new ArrayList<>();
-        System.out.printf("%s Rulers = $%04X\n", section, data.position());
         while (rulers.size() < maxRulerNum) {
             DataBuffer rulerData = data.readBuffer(52);
             int numParagraphs = rulerData.readUnsignedShort();
@@ -158,18 +151,14 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
             int indentMargin = rulerData.readUnsignedShort();
             int rightMargin = rulerData.readUnsignedShort();
             int numTabs = rulerData.readUnsignedShort();
-            System.out.printf("Ruler #%d: numParagraphs=%d, statusBits=$%04X, leftMargin=%d, indentMargin=%d, rightMargin=%d, numTabs=%d\n",
-                    rulers.size(), numParagraphs, statusBits, leftMargin, indentMargin, rightMargin, numTabs);
             rulers.add(new Ruler(numParagraphs, statusBits));
         }
         return rulers;
     }
 
     public DataBuffer readTextBlock(DocumentSection section, DataBuffer data) {
-        System.out.printf("%s Text Block Header = $%04X\n", section, data.position());
         // Text Block Record is redundant per documentation! But we've found a use for it.
         int textBlockRecord = data.readInt();
-        System.out.printf("Text Block Record = $%08X\n", textBlockRecord);
         return data.readBuffer(textBlockRecord);
     }
 
