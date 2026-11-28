@@ -28,6 +28,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.text.TextAlignment;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.WordProcessorConverter;
+import org.applecommander.converter.WordProcessorConverter.Control;
 import org.applecommander.converter.WordProcessorConverter.DocumentSection;
 import org.applecommander.converter.WordProcessorConverter.EventHandler;
 import org.applecommander.converter.WordProcessorConverter.FontFamily;
@@ -45,10 +46,11 @@ public class WordProcessorView extends FormattedTextView {
     private final ToggleButton headerButton;
     private final ToggleButton footerButton;
     private final ObjectProperty<DocumentSection> sectionProperty = new SimpleObjectProperty<>();
+    private final double smallestFontSize;
 
     public WordProcessorView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
-        fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
+        this.fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
         this.converter = ConverterRepository.getWordProcessor(fileEntry).orElseThrow();
         super(parent);
         // Setup section toggles; must be after superclass constructor
@@ -66,8 +68,15 @@ public class WordProcessorView extends FormattedTextView {
         this.toolBar.setSpacing(0);
         this.toolBar.getChildren().addAll(bodyButton, headerButton, footerButton);
 
+        // Figure out the baseline font size
+        FontSizeCaptureEventHandler captureHandler = new FontSizeCaptureEventHandler();
+        converter.convert(captureHandler);
+        this.smallestFontSize = captureHandler.getFontSize();
+
         sectionProperty.addListener((_, _, _) -> {
+            double position = scrollPane.getEstimatedScrollY();
             refresh();
+            scrollPane.scrollYToPixel(position);
         });
         sectionProperty.setValue(DocumentSection.BODY);
     }
@@ -76,7 +85,9 @@ public class WordProcessorView extends FormattedTextView {
     @Override
     public void refresh() {
         textArea.replaceText("");
-        StyleTracker styleTracker = new StyleTracker(parent.fontSizeProperty().getValue());
+        double requestedFontSize = parent.fontSizeProperty().getValue();
+        StyleTracker styleTracker = new StyleTracker(requestedFontSize,
+                smallestFontSize == 0 ? 0 : requestedFontSize - smallestFontSize);
         textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getStyle());
         WordProcessorEventHandler wpEventHandler = new WordProcessorEventHandler(styleTracker, sectionProperty.getValue());
         try {
@@ -109,6 +120,7 @@ public class WordProcessorView extends FormattedTextView {
     public static class StyleTracker {
         private boolean changed = false;
         private double fontSize;
+        private final double fontAdjustment;
         private String fontFace = "monospace";
         private boolean bold = false;
         private boolean underline = false;
@@ -117,8 +129,9 @@ public class WordProcessorView extends FormattedTextView {
         private boolean subscript = false;
         private TextAlignment alignment = TextAlignment.LEFT;
 
-        public StyleTracker(double fontSize) {
-            this.fontSize = fontSize;
+        public StyleTracker(double baseFontSize, double fontAdjustment) {
+            this.fontSize = baseFontSize;
+            this.fontAdjustment = fontAdjustment;
         }
 
         public boolean hasChanged() {
@@ -133,7 +146,7 @@ public class WordProcessorView extends FormattedTextView {
             this.changed = true;
         }
         public void setFontSize(double fontSize) {
-            this.fontSize = fontSize;
+            this.fontSize = fontSize + fontAdjustment;
             this.changed = true;
         }
         public void setFontFace(String fontFace) {
@@ -188,6 +201,48 @@ public class WordProcessorView extends FormattedTextView {
         }
     }
 
+    /// A simple event handler for the sole purpose of identifying the smallest font
+    /// size in the document and then aligning it with what the user requests.
+    private static class FontSizeCaptureEventHandler implements EventHandler {
+        private double fontSize = Double.MAX_VALUE;
+
+        public double getFontSize() {
+            return fontSize;
+        }
+
+        /// Add a text string into the resulting document.
+        @Override
+        public void text(String text) {
+            // Do Nothing
+        }
+
+        /// Handler a control element. Note that some elements _can_ have parameters, but
+        /// they can vary across formats, so supply sensible defaults and code for the no-args
+        /// situations.
+        @Override
+        public void control(Control control, int... args) {
+            if (control == Control.FONT_SIZE) {
+                if (args.length > 0) {
+                    fontSize = Math.min(fontSize, args[0]);
+                }
+            }
+        }
+
+        /// Identifies which section of the document is being processed.
+        @Override
+        public void section(DocumentSection documentSection) {
+            // Do Nothing
+        }
+
+        /// Indicate what type of font to use. It is likely that the font does not exist
+        /// on the system, so leaving that to implementation to "figure it out."
+        @Override
+        public void font(FontFamily fontFamily) {
+            // Do Nothing
+        }
+    }
+
+    /// Process the word processor events and create the document for the screen.
     private class WordProcessorEventHandler implements EventHandler {
         private final StyleTracker styleTracker;
         private final DocumentSection desiredSection;
