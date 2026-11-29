@@ -22,6 +22,8 @@ package org.applecommander.os.gutenberg;
 public interface GutenbergConstants {
     int FIRST_CATALOG_TRACK = 17;
     int FIRST_CATALOG_SECTOR = 7;
+    int BITMAP_TRACK = 17;
+    int BITMAP_SECTOR = 6;
 
     int PRIOR_TRACK = 0;
     int PRIOR_SECTOR = 1;

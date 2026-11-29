@@ -29,6 +29,7 @@ import org.applecommander.ui.DisplayMode;
 import org.applecommander.usage.ComputedSectorUsage;
 import org.applecommander.usage.UsageType;
 import org.applecommander.util.Container;
+import org.applecommander.util.DataBuffer;
 import org.applecommander.util.InformationGroup;
 
 import java.util.List;
@@ -47,16 +48,34 @@ public class GutenbergFileStore extends ChangeRegistry<FileStore.FileStoreChange
         this.usage = new ComputedSectorUsage(device.getGeometry(), this::usage);
     }
 
+    /// Compute the disk usage details. Since there is a bitmap, all used sectors are marked
+    /// first. Then the sections are shown. This can/will lead to plain "used" sectors instead
+    /// of a specific usage. That is intentional, and could be poor tracking or the multiple-OS
+    /// boot disks that actually have a DOS boot with the VTOC and catalog on track 3, sectors
+    /// 0 and 1.
     public void usage(ComputedSectorUsage.UsagePopulator populator) {
+        // Mark the bitmap as USED.
+        DataBuffer bitmap = device.readSector(BITMAP_TRACK, BITMAP_SECTOR);
+        for (int bt=3; bt<35; bt++) {
+            for (int bs=0; bs<16; bs+= 2) {
+                int b = bitmap.readUnsignedByte();
+                if ((b & 0xf0) != 0) populator.setUsage(bt, bs, UsageType.USED);
+                if ((b & 0x0f) != 0) populator.setUsage(bt, bs+1, UsageType.USED);
+            }
+        }
+        // Layout system areas (just assume tracks 0, 1, and 2).
         for (int t=0; t<3; t++) {
             for (int s=0; s<device.getGeometry().sectorsPerTrack(); s++) {
                 populator.setUsage(t, s, UsageType.SYSTEM);
             }
         }
+        // Boot is T0,S0.
         populator.setUsage(0, 0, UsageType.BOOT);
+        // Follow the catalog and set it's usage.
         helper.follow(FIRST_CATALOG_TRACK, FIRST_CATALOG_SECTOR, (t,s,_) -> {
             populator.setUsage(t, s, UsageType.DIRECTORY);
         });
+        // For every file, follow it and set the usage.
         rootDirectory.getFiles().forEach(fileEntry -> {
             GutenbergFileEntry file = (GutenbergFileEntry) fileEntry;
             if (file.isDeleted()) {
