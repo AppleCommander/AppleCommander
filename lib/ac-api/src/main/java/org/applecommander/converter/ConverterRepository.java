@@ -63,4 +63,12 @@ public class ConverterRepository {
             default -> Optional.empty();
         };
     }
+
+    /// Get the file type notes converter.
+    public static Optional<FileTypeDescriptorConverter> getFileTypeDescriptor(FileEntry fileEntry) {
+        if (fileEntry.getContentType() == ContentType.FILE_TYPE_DESCRIPTOR) {
+            return Optional.of(new FileTypeDescriptorConverter(fileEntry));
+        }
+        return Optional.empty();
+    }
 }

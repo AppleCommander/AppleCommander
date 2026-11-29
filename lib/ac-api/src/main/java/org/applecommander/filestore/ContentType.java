@@ -60,7 +60,9 @@ public enum ContentType {
     /// AppleWorks word processor document ($1A AWP).
     APPLEWORKS_WORD_PROCESSOR(Subtype.WORD_PROCESSOR),
     /// AppleWorks GS word processor document ($50/$8010 GWP).
-    APPLEWORKS_GS_WORD_PROCESSOR(Subtype.WORD_PROCESSOR);
+    APPLEWORKS_GS_WORD_PROCESSOR(Subtype.WORD_PROCESSOR),
+    /// File Type Descriptor file ($42).
+    FILE_TYPE_DESCRIPTOR(Subtype.NONE);
 
     public final Subtype subtype;
 

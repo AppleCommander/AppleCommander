@@ -81,6 +81,9 @@ public class FileContentWindow {
             case DISASSEMBLY -> addView(new DisassemblyView(this));
             case WORD_PROCESSOR -> addView(new WordProcessorView(this));
         }
+        switch (fileEntry.getContentType()) {
+            case FILE_TYPE_DESCRIPTOR -> addView(new FileTypeDescriptorView(this));
+        }
         addView(new HexView(this, true));
         if (fileEntry.getResourceFork().isPresent()) {
             addView(new HexView(this, false));
