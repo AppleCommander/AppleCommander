@@ -375,6 +375,7 @@
     "code": "$42",
     "abbreviation": "FTD",
     "description": "File Type Descriptors [Search order]",
+    "contentType": "FILE_TYPE_DESCRIPTOR",
     "auxTypes": []
   },
   {
