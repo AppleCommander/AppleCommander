@@ -31,10 +31,10 @@ import org.applecommander.converter.WordProcessorConverter;
 import org.applecommander.converter.WordProcessorConverter.Control;
 import org.applecommander.converter.WordProcessorConverter.DocumentSection;
 import org.applecommander.converter.WordProcessorConverter.EventHandler;
-import org.applecommander.converter.WordProcessorConverter.FontFamily;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
+import org.applecommander.resource.FontFamily;
 
 import java.util.Optional;
 
@@ -326,7 +326,7 @@ public class WordProcessorView extends FormattedTextView {
         /// Indicate what type of font to use. It is likely that the font does not exist
         /// on the system, so leaving that to implementation to "figure it out."
         @Override
-        public void font(WordProcessorConverter.FontFamily fontFamily) {
+        public void font(FontFamily fontFamily) {
             styleTracker.setFontFace(switch (fontFamily) {
                 case FontFamily.MONACO, FontFamily.DEFAULT_MONOSPACE -> "monospace";
                 default -> "system";
