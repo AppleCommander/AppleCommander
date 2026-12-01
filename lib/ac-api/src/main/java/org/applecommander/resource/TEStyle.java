@@ -24,6 +24,7 @@ import org.applecommander.util.DataBuffer;
 /// This structure defines the font and color characteristics of a style of text in the `TextEdit`
 /// record.
 public record TEStyle(FontID fontID, int foreColor, int backColor, int userData) {
+    public static final int SIZE = 12;
     public TEStyle(DataBuffer data) {
         FontID fontID = new FontID(data);
         int foreColor = data.readUnsignedShort();

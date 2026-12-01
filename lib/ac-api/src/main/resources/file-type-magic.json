@@ -448,7 +448,7 @@
       {
         "code": "$5445",
         "description": "Teach document [Application Specific]",
-        "contentType": "LOW_ASCII"
+        "contentType": "TEACH_DOCUMENT"
       },
       {
         "code": "$8001",
