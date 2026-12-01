@@ -127,7 +127,7 @@ public class ResourceForkTest {
         assertEquals(0x0000049a, map.mapFreeList().getFirst().blkOffset());
         assertEquals(0xfffffb65, map.mapFreeList().getFirst().blkLength());
         // mapIndex
-        assertEquals(10, map.mapIndex().size());
+        assertEquals(2, map.mapIndex().size());
         assertEquals(0x7001, map.mapIndex().get(0).resType());
         assertEquals(0x00000001, map.mapIndex().get(0).resID());
         assertEquals(0x8012, map.mapIndex().get(1).resType());

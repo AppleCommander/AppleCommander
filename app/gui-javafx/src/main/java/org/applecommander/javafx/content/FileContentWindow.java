@@ -86,6 +86,7 @@ public class FileContentWindow {
         }
         addView(new HexView(this, true));
         if (fileEntry.getResourceFork().isPresent()) {
+            addView(new ResourceView(this));
             addView(new HexView(this, false));
         }
         // We don't have a "known" executable (a general BIN is what this is), add disassembly as a secondary option
