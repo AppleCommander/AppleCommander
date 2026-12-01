@@ -461,6 +461,9 @@ public class DataBuffer {
     public int peekUnsignedByte() {
         return Byte.toUnsignedInt(this.buffer.get(position()));
     }
+    public int readSignedByte() {
+        return this.buffer.get();
+    }
     public int readUnsignedByte() {
         return Byte.toUnsignedInt(this.buffer.get());
     }

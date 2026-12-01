@@ -61,6 +61,7 @@ public class ConverterRepository {
             case APPLEWORKS_WORD_PROCESSOR -> Optional.of(new AppleWorksWordProcessorConverter(fileEntry));
             case APPLEWORKS_GS_WORD_PROCESSOR -> Optional.of(new AppleWorksGSWordProcessorConverter(fileEntry));
             case TEACH_DOCUMENT -> Optional.of(new TeachConverter(fileEntry));
+            case WORDPERFECT_DOCUMENT -> Optional.of(new WordPerfectConverter(fileEntry));
             default -> Optional.empty();
         };
     }

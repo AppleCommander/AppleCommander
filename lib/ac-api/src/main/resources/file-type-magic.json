@@ -1292,6 +1292,7 @@
     "code": "$A0",
     "abbreviation": "WP",
     "description": "WordPerfect document [WordPerfect]",
+    "contentType": "WORDPERFECT_DOCUMENT",
     "auxTypes": []
   },
   {
