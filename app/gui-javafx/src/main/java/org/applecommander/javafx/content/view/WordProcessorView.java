@@ -313,6 +313,7 @@ public class WordProcessorView extends FormattedTextView {
                     textArea.appendText("\n");
                     textArea.setStyle(start, end, "-fx-fill: gray;");
                 }
+                case NONBREAKING_SPACE -> textArea.appendText("\u00A0");
                 default -> {}
             }
         }

@@ -77,6 +77,7 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
                                     case 0x07 -> handler.control(Control.BEGIN_UNDERLINE);
                                     case 0x08 -> handler.control(Control.END_UNDERLINE);
                                     case 0x09 -> handler.control(Control.SHOW_PAGE_NUMBER);
+                                    case 0x0b -> handler.control(Control.NONBREAKING_SPACE);
                                     case 0x0e -> handler.control(Control.PRINT_DATE);
                                     case 0x0f -> handler.control(Control.PRINT_TIME);
                                 }
