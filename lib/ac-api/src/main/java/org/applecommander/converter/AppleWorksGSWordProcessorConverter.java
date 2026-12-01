@@ -20,6 +20,7 @@
 package org.applecommander.converter;
 
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.resource.FontFamily;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;

@@ -1,0 +1,187 @@
+[
+  {
+    "type": "$8001",
+    "name": "rIcon",
+    "description": "Icon specification"
+  },
+  {
+    "type": "$8002",
+    "name": "rPicture",
+    "description": "QuickDraw II picture definition"
+  },
+  {
+    "type": "$8003",
+    "name": "rControlList",
+    "description": "Control Manager control list"
+  },
+  {
+    "type": "$8004",
+    "name": "rControlTemplate",
+    "description": "Control Manager input templates"
+  },
+  {
+    "type": "$8005",
+    "name": "rC1InputString",
+    "description": "GS/OS class 1 input string"
+  },
+  {
+    "type": "$8006",
+    "name": "rPString",
+    "description": "Pascal string"
+  },
+  {
+    "type": "$8007",
+    "name": "rStringList",
+    "description": "Array ofPascal strings"
+  },
+  {
+    "type": "$8008",
+    "name": "rMenuBar",
+    "description": "Menu bar record"
+  },
+  {
+    "type": "$8009",
+    "name": "rMenu",
+    "description": "Menu template"
+  },
+  {
+    "type": "$800A",
+    "name": "rMenuItem",
+    "description": "Menu item definition"
+  },
+  {
+    "type": "$800B",
+    "name": "rTextForLETextBox2",
+    "description": "Data for LineEdit LEText Box2 toolcall"
+  },
+  {
+    "type": "$800D",
+    "name": "rCtlColorTbl",
+    "description": "Color table for control"
+  },
+  {
+    "type": "$800E",
+    "name": "rWindParam1",
+    "description": "Parameters for NewWindow2"
+  },
+  {
+    "type": "$800F",
+    "name": "rWindParam2",
+    "description": "Parameters for NewWindow2"
+  },
+  {
+    "type": "$8010",
+    "name": "rWindColor",
+    "description": "Window Manager color table"
+  },
+  {
+    "type": "$8011",
+    "name": "rTextBlock",
+    "description": "Text block"
+  },
+  {
+    "type": "$8012",
+    "name": "rStyleBlock",
+    "description": "TextEdit style information"
+  },
+  {
+    "type": "$8013",
+    "name": "rToolStartup",
+    "description": "Tool set startup record"
+  },
+  {
+    "type": "$8014",
+    "name": "rResName",
+    "description": "Resource name"
+  },
+  {
+    "type": "$8015",
+    "name": "rAlertString",
+    "description": "AlertWindow input data"
+  },
+  {
+    "type": "$8016",
+    "name": "rText",
+    "description": "Unformatted text"
+  },
+  {
+    "type": "$801A",
+    "name": "rTwoRects",
+    "description": "Two rectangles"
+  },
+  {
+    "type": "$801C",
+    "name": "rListRef",
+    "description": "List member"
+  },
+  {
+    "type": "$801D",
+    "name": "rCString",
+    "description": "C string"
+  },
+  {
+    "type": "$8020",
+    "name": "rErrorString",
+    "description": "ErrorWindow input data"
+  },
+  {
+    "type": "$8021",
+    "name": "rKTransTable",
+    "description": "Keystroke translation table"
+  },
+  {
+    "type": "$8023",
+    "name": "rC1OutputString",
+    "description": "GS/OS class 1 output string"
+  },
+  {
+    "type": "$8024",
+    "name": "rSoundSample",
+    "description": "Sampled sound resource"
+  },
+  {
+    "type": "$8025",
+    "name": "rTERuler",
+    "description": "TextEdit ruler information"
+  },
+  {
+    "type": "$8027",
+    "name": "rCursor",
+    "description": "Cursor resource"
+  },
+  {
+    "type": "$8029",
+    "name": "rVersion",
+    "description": "Version resource"
+  },
+  {
+    "type": "$802A",
+    "name": "rComment",
+    "description": "Comment resource"
+  },
+  {
+    "type": "$802E",
+    "name": "rTaggedStrings",
+    "description": "Tagged strings resource"
+  },
+  {
+    "type": "$802F",
+    "name": "rPatternList",
+    "description": "Pattern list resource"
+  },
+  {
+    "type": "$C001",
+    "name": "rRectList",
+    "description": "Rectangle list resource"
+  },
+  {
+    "type": "$C002",
+    "name": "rPrintRecord",
+    "description": "Print record resource"
+  },
+  {
+    "type": "$C003",
+    "name": "rFont",
+    "description": "Font resource"
+  }
+]

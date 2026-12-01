@@ -19,6 +19,8 @@
  */
 package org.applecommander.converter;
 
+import org.applecommander.resource.FontFamily;
+
 import java.util.Arrays;
 
 /// A generic word processor converter. It separates text from control sequences.
@@ -116,39 +118,5 @@ public interface WordProcessorConverter {
         BEGIN_ITALIC,
         END_ITALIC,
         FONT_SIZE,
-    }
-
-    /// Identifies the Font Family by ID.
-    /// Taken from Apple IIGS Technical Note #41.
-    ///
-    /// Notes:
-    /// * Shaston was the default system UI font.
-    /// * Monaco was the default fixed-width font.
-    /// * The default monospace and proportional fonts are *not* system fonts,
-    ///   but are included so tools can pick an "I don't care" type font (or if
-    ///   fonts don't apply, but general type of font can be identified).
-    enum FontFamily {
-        CHICAGO(0xfffd, false),
-        SHASTON(0xfffe, false),
-        NEW_YORK(2, false),
-        GENEVA(3, false),
-        MONACO(4, true),
-        VENICE(5, false),
-        LONDON(6, false),
-        ATHENS(7, false),
-        SAN_FRANCISCO(8, false),
-        TORONTO(9, false),
-        CAIRO(11, false),
-        LOS_ANGELES(12, false),
-        DEFAULT_MONOSPACE(0x8000, true),
-        DEFAULT_PROPORTIONAL(0x8001, false);
-
-        public final int id;
-        public final boolean fixedWidth;
-
-        FontFamily(int id, boolean fixedWidth) {
-            this.id = id;
-            this.fixedWidth = fixedWidth;
-        }
     }
 }
