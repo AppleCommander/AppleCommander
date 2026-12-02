@@ -52,9 +52,11 @@ public enum FontFamily {
 
     public final int id;
     public final boolean fixedWidth;
+    public final String text;
 
     FontFamily(int id, boolean fixedWidth, String text) {
         this.id = id;
         this.fixedWidth = fixedWidth;
+        this.text = text;
     }
 }
