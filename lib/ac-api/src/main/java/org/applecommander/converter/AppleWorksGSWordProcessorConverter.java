@@ -42,6 +42,9 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         final DataBuffer globals = data.readBuffer(386);
         final int startPage = globals.getUnsignedShort(52);
         handler.control(Control.SET_PAGE_NUMBER, startPage);
+        // Maintain current state in an effort to reduce the control messages.
+        Control currentJustification = Control.ALIGN_LEFT;
+        Control currentSpacing = Control.SPACING_SINGLE;
         // Each of the 3 sections are structured the same and handled identically.
         // The names have been slightly altered to be more generic.
         for (DocumentSection section : List.of(DocumentSection.BODY, DocumentSection.HEADER, DocumentSection.FOOTER)) {
@@ -64,8 +67,14 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                 }
                 if (sa.attributes() == 0) {
                     Ruler ruler = rulers.get(sa.rulerNum());
-                    handler.control(ruler.getJustification());
-                    handler.control(ruler.getSpacing());
+                    if (ruler.getJustification() != currentJustification) {
+                        currentJustification = ruler.getJustification();
+                        handler.control(currentJustification);
+                    }
+                    if (ruler.getSpacing() != currentSpacing) {
+                        currentSpacing = ruler.getSpacing();
+                        handler.control(currentSpacing);
+                    }
                 }
                 textBlock.position(sa.offset());
                 processTextBlock(handler, textBlock);
@@ -97,7 +106,7 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                     sb.setLength(0);
                 }
                 switch (ch) {
-                    // Font change (ignored)
+                    // Font change
                     case 0x01 -> {
                         FontChange fontChange = new FontChange(textBlock.readUnsignedShort());
                         handler.font(fontChange.getFontFamily());
