@@ -21,6 +21,7 @@ package com.webcodepro.applecommander.storage.os.prodos;
 
 import com.webcodepro.applecommander.storage.DiskFactory;
 import org.applecommander.device.BlockDevice;
+import org.applecommander.device.ProdosOrderedBlockDevice;
 import org.applecommander.hint.Hint;
 import org.applecommander.util.DataBuffer;
 
@@ -36,6 +37,17 @@ public class ProdosDiskFactory implements DiskFactory {
                 .get()
                 .forEach(device -> {
                     if (check(device)) {
+                        // We don't really support growing a disk image, so if this volume "thinks"
+                        // it's larger, we just resize the source itself.
+                        DataBuffer block2 = device.readBlock(2);
+                        int totalBlocks = block2.getUnsignedShort(0x29);
+                        int expectedSize = totalBlocks * BlockDevice.STANDARD_BLOCK_SIZE;
+                        if (expectedSize > ctx.source.getSize()) {
+                            DataBuffer oldBuffer = ctx.source.readAllBytes();
+                            ctx.source.replaceAllBytes(DataBuffer.resize(oldBuffer, expectedSize));
+                            // We also need to replace the device so the geometry gets recalculated.
+                            device = new ProdosOrderedBlockDevice(ctx.source, BlockDevice.STANDARD_BLOCK_SIZE);
+                        }
                         ctx.disks.add(new ProdosFormatDisk(ctx.source.getName(), device));
                     }
                 });
