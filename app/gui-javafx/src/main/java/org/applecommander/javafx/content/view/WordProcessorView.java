@@ -19,12 +19,8 @@
  */
 package org.applecommander.javafx.content.view;
 
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
-import javafx.scene.layout.HBox;
 import javafx.scene.text.TextAlignment;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.WordProcessorConverter;
@@ -42,10 +38,7 @@ import java.util.Optional;
 public class WordProcessorView extends FormattedTextView {
     private final String fileTypeText;
     private final WordProcessorConverter converter;
-    private final HBox toolBar = new HBox();
-    private final ToggleButton headerButton;
-    private final ToggleButton footerButton;
-    private final ObjectProperty<DocumentSection> sectionProperty = new SimpleObjectProperty<>();
+    private final ToggleButton showDetail;
     private final double smallestFontSize;
 
     public WordProcessorView(FileContentWindow parent) {
@@ -53,32 +46,17 @@ public class WordProcessorView extends FormattedTextView {
         this.fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
         this.converter = ConverterRepository.getWordProcessor(fileEntry).orElseThrow();
         super(parent);
-        // Setup section toggles; must be after superclass constructor
-        ToggleGroup section = new ToggleGroup();
-        ToggleButton bodyButton = FxUtils.createToggleButton("page-layout-body.png", "Body", section, e -> {
-            sectionProperty.setValue(DocumentSection.BODY);
+        this.showDetail = FxUtils.createOnOffButton("page-layout-details.png", "page-layout-details.png", "Details", e -> {
+            double position = scrollPane.getEstimatedScrollY();
+            refresh();
+            scrollPane.scrollYToPixel(position);
         });
-        bodyButton.setSelected(true);
-        headerButton = FxUtils.createToggleButton("page-layout-header.png", "Header", section, e -> {
-            sectionProperty.setValue(DocumentSection.HEADER);
-        });
-        footerButton = FxUtils.createToggleButton("page-layout-footer.png", "Footer", section, e -> {
-            sectionProperty.setValue(DocumentSection.FOOTER);
-        });
-        this.toolBar.setSpacing(0);
-        this.toolBar.getChildren().addAll(bodyButton, headerButton, footerButton);
 
         // Figure out the baseline font size
         FontSizeCaptureEventHandler captureHandler = new FontSizeCaptureEventHandler();
         converter.convert(captureHandler);
         this.smallestFontSize = captureHandler.getFontSize();
-
-        sectionProperty.addListener((_, _, _) -> {
-            double position = scrollPane.getEstimatedScrollY();
-            refresh();
-            scrollPane.scrollYToPixel(position);
-        });
-        sectionProperty.setValue(DocumentSection.BODY);
+        refresh();
     }
 
     /// Refresh the contents of the text area.
@@ -86,17 +64,16 @@ public class WordProcessorView extends FormattedTextView {
     public void refresh() {
         textArea.replaceText("");
         double requestedFontSize = parent.fontSizeProperty().getValue();
+        boolean showDetail = this.showDetail != null && this.showDetail.isSelected();
         final StyleTracker styleTracker = new StyleTracker(requestedFontSize,
                 smallestFontSize == 0 ? 0 : requestedFontSize - smallestFontSize);
-        textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getStyle());
-        WordProcessorEventHandler wpEventHandler = new WordProcessorEventHandler(styleTracker, sectionProperty.getValue());
+        textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getTextStyle());
+        WordProcessorEventHandler wpEventHandler = new WordProcessorEventHandler(styleTracker, showDetail);
         try {
             converter.convert(wpEventHandler);
         } catch (Throwable t) {
             FxUtils.showErrorDialog("Error converting document", t);
         }
-        this.headerButton.setDisable(wpEventHandler.isHeaderEmpty());
-        this.footerButton.setDisable(wpEventHandler.isFooterEmpty());
     }
 
     /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
@@ -110,7 +87,7 @@ public class WordProcessorView extends FormattedTextView {
     /// with as a `Button` but multiple buttons should be in an `HBox` or similar
     /// container.
     public Optional<Node> getAdditionalToolbarButtons() {
-        return Optional.of(toolBar);
+        return Optional.of(showDetail);
     }
 
     /// The RichTextFX component takes styling by CSS, and the styles replace the existing
@@ -118,7 +95,6 @@ public class WordProcessorView extends FormattedTextView {
     /// when requested. It also tracks if there have been changes to reduce the number
     /// of styles being applied.
     public static class StyleTracker {
-        private boolean changed = false;
         private double fontSize;
         private final double fontAdjustment;
         private String fontFace = "monospace";
@@ -134,43 +110,32 @@ public class WordProcessorView extends FormattedTextView {
             this.fontAdjustment = fontAdjustment;
         }
 
-        public boolean hasChanged() {
-            return changed;
-        }
         public void setAlignment(TextAlignment alignment) {
             this.alignment = alignment;
-            this.changed = true;
         }
         public void setBold(boolean bold) {
             this.bold = bold;
-            this.changed = true;
         }
         public void setFontSize(double fontSize) {
             this.fontSize = fontSize + fontAdjustment;
-            this.changed = true;
         }
         public void setFontFace(String fontFace) {
             this.fontFace = fontFace;
-            this.changed = true;
         }
         public void setItalic(boolean italic) {
             this.italic = italic;
-            this.changed = true;
         }
         public void setUnderline(boolean underline) {
             this.underline = underline;
-            this.changed = true;
         }
         public void setSuperscript(boolean superscript) {
             this.superscript = superscript;
-            this.changed = true;
         }
         public void setSubscript(boolean subscript) {
             this.subscript = subscript;
-            this.changed = true;
         }
 
-        public String getStyle() {
+        public String getTextStyle() {
             StringBuilder sb = new StringBuilder();
             sb.append("-fx-font: ");
             if (italic) {
@@ -191,13 +156,13 @@ public class WordProcessorView extends FormattedTextView {
             if (underline) {
                 sb.append("-fx-underline: true; ");
             }
-            if (alignment != TextAlignment.LEFT) {
-                sb.append("-fx-text-alignment: ");
-                sb.append(alignment.name().toLowerCase());
-                sb.append("; ");
-            }
-            this.changed = false;
             return sb.toString();
+        }
+        public String getParagraphStyle() {
+            if (alignment != TextAlignment.LEFT) {
+                return String.format("-fx-text-alignment: %s; ", alignment.name().toLowerCase());
+            }
+            return "";
         }
     }
 
@@ -245,36 +210,30 @@ public class WordProcessorView extends FormattedTextView {
     /// Process the word processor events and create the document for the screen.
     private class WordProcessorEventHandler implements EventHandler {
         private final StyleTracker styleTracker;
-        private final DocumentSection desiredSection;
+        private final boolean showDetail;
         private DocumentSection currentSection;
-        private boolean headerEmpty = true;
-        private boolean footerEmpty = true;
 
-        public WordProcessorEventHandler(StyleTracker styleTracker, DocumentSection desiredSection) {
+        public WordProcessorEventHandler(StyleTracker styleTracker, boolean showDetail) {
             this.styleTracker = styleTracker;
-            this.desiredSection = desiredSection;
+            this.showDetail = showDetail;
             this.currentSection = DocumentSection.BODY;
-        }
-
-        public boolean isHeaderEmpty() {
-            return headerEmpty;
-        }
-        public boolean isFooterEmpty() {
-            return footerEmpty;
         }
 
         /// Add a text string into the resulting document.
         @Override
         public void text(String text) {
-            if (!text.isBlank()) {
-                if (currentSection == DocumentSection.HEADER) headerEmpty = false;
-                if (currentSection == DocumentSection.FOOTER) footerEmpty = false;
+            if (!showDetail && currentSection != DocumentSection.BODY) return;
+            if (showDetail) {
+                // Stick the paragraph symbol at the line ending; make spaces visible.
+                text = text.replace("\n", "¶\n")
+                        .replace("\r", "¶\n")
+                        .replace(" ", "·");
             }
-            if (desiredSection != currentSection) return;
-            if (styleTracker.hasChanged()) {
-                textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getStyle());
-            }
+            textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getParagraphStyle());
+            int start = textArea.getLength();
             textArea.appendText(text);
+            int end = textArea.getLength();
+            textArea.setStyle(start, end, styleTracker.getTextStyle());
         }
 
         /// Handler a control element. Note that some elements _can_ have parameters, but
@@ -282,9 +241,7 @@ public class WordProcessorView extends FormattedTextView {
         /// situations.
         @Override
         public void control(WordProcessorConverter.Control control, int... args) {
-            if (desiredSection != currentSection) {
-                return;
-            }
+            if (!showDetail && currentSection != DocumentSection.BODY) return;
             switch (control) {
                 case BEGIN_BOLD -> styleTracker.setBold(true);
                 case END_BOLD -> styleTracker.setBold(false);
@@ -301,21 +258,40 @@ public class WordProcessorView extends FormattedTextView {
                         styleTracker.setFontSize(args[0]);
                     }
                 }
-                case ALIGN_LEFT -> styleTracker.setAlignment(TextAlignment.LEFT);
-                case ALIGN_CENTER -> styleTracker.setAlignment(TextAlignment.CENTER);
-                case ALIGN_RIGHT -> styleTracker.setAlignment(TextAlignment.RIGHT);
-                case ALIGN_JUSTIFY -> styleTracker.setAlignment(TextAlignment.JUSTIFY);
-                case SHOW_PAGE_NUMBER -> textArea.appendText("[Page#]");
-                case PAGE_BREAK -> {
-                    textArea.appendText("\n");
-                    int start = textArea.getLength();
-                    textArea.appendText("---------- Page Break ----------");
-                    int end = textArea.getLength();
-                    textArea.appendText("\n");
-                    textArea.setStyle(start, end, "-fx-fill: gray;");
+                case ALIGN_LEFT -> {
+                    styleTracker.setAlignment(TextAlignment.LEFT);
+                    showControlDetail("Left");
                 }
+                case ALIGN_CENTER -> {
+                    styleTracker.setAlignment(TextAlignment.CENTER);
+                    showControlDetail("Center");
+                }
+                case ALIGN_RIGHT -> {
+                    styleTracker.setAlignment(TextAlignment.RIGHT);
+                    showControlDetail("Right");
+                }
+                case ALIGN_JUSTIFY -> {
+                    styleTracker.setAlignment(TextAlignment.JUSTIFY);
+                    showControlDetail("Justified");
+                }
+                case SHOW_PAGE_NUMBER -> textArea.appendText("[Page#]");
+                case PAGE_BREAK -> showControlDetail("Page Break");
                 case NONBREAKING_SPACE -> textArea.appendText("\u00A0");
                 default -> {}
+            }
+        }
+
+        private void showControlDetail(String text) {
+            if (showDetail) {
+                textArea.appendText("\n");
+                textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getParagraphStyle());
+                int start = textArea.getLength();
+                textArea.appendText("---------- ");
+                textArea.appendText(text);
+                textArea.appendText(" ----------");
+                int end = textArea.getLength();
+                textArea.appendText("\n");
+                textArea.setStyle(start, end, "-fx-fill: gray;");
             }
         }
 
@@ -329,10 +305,7 @@ public class WordProcessorView extends FormattedTextView {
         /// on the system, so leaving that to implementation to "figure it out."
         @Override
         public void font(FontFamily fontFamily) {
-            styleTracker.setFontFace(switch (fontFamily) {
-                case FontFamily.MONACO, FontFamily.DEFAULT_MONOSPACE -> "monospace";
-                default -> "system";
-            });
+            styleTracker.setFontFace(fontFamily.fixedWidth ? "monospace" : "system");
         }
     }
 }
