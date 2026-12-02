@@ -86,7 +86,7 @@ public class WordProcessorView extends FormattedTextView {
     public void refresh() {
         textArea.replaceText("");
         double requestedFontSize = parent.fontSizeProperty().getValue();
-        StyleTracker styleTracker = new StyleTracker(requestedFontSize,
+        final StyleTracker styleTracker = new StyleTracker(requestedFontSize,
                 smallestFontSize == 0 ? 0 : requestedFontSize - smallestFontSize);
         textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getStyle());
         WordProcessorEventHandler wpEventHandler = new WordProcessorEventHandler(styleTracker, sectionProperty.getValue());
@@ -151,6 +151,7 @@ public class WordProcessorView extends FormattedTextView {
         }
         public void setFontFace(String fontFace) {
             this.fontFace = fontFace;
+            this.changed = true;
         }
         public void setItalic(boolean italic) {
             this.italic = italic;
@@ -164,7 +165,6 @@ public class WordProcessorView extends FormattedTextView {
             this.superscript = superscript;
             this.changed = true;
         }
-
         public void setSubscript(boolean subscript) {
             this.subscript = subscript;
             this.changed = true;
@@ -305,6 +305,7 @@ public class WordProcessorView extends FormattedTextView {
                 case ALIGN_CENTER -> styleTracker.setAlignment(TextAlignment.CENTER);
                 case ALIGN_RIGHT -> styleTracker.setAlignment(TextAlignment.RIGHT);
                 case ALIGN_JUSTIFY -> styleTracker.setAlignment(TextAlignment.JUSTIFY);
+                case SHOW_PAGE_NUMBER -> textArea.appendText("[Page#]");
                 case PAGE_BREAK -> {
                     textArea.appendText("\n");
                     int start = textArea.getLength();
