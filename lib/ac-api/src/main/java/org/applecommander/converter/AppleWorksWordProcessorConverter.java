@@ -107,6 +107,10 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
                 case 0xfe -> handler.control(Control.SET_PAGE_NUMBER, byte0 + 256);
                 default -> {}
             }
+            // Check if we need to turn off headers or footers.
+            if (byte1 != 0xec && byte1 != 0xed) {
+                handler.section(DocumentSection.BODY);
+            }
         }
     }
 }
