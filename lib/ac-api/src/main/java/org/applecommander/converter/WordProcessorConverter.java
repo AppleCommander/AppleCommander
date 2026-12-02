@@ -118,5 +118,6 @@ public interface WordProcessorConverter {
         BEGIN_ITALIC,
         END_ITALIC,
         FONT_SIZE,
+        NONBREAKING_SPACE,
     }
 }
