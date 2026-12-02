@@ -21,8 +21,8 @@ package org.applecommander.converter;
 
 import com.google.common.base.Strings;
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.util.AppleCharacterSet;
 import org.applecommander.util.DataBuffer;
-import org.applecommander.util.MouseText;
 
 /// Converts an AppleWorks Word Processor (AWP) document to a word processor event stream.
 public class AppleWorksWordProcessorConverter implements WordProcessorConverter {
@@ -61,7 +61,7 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
                         for (int i = 0; i < len; i++) {
                             int ch = record.getUnsignedByte(i + 2);
                             if (ch >= 0x20) {
-                                sb.append(MouseText.convert(ch));
+                                sb.append(AppleCharacterSet.forMouseTextChar(ch));
                             } else {
                                 if (!sb.isEmpty()) {
                                     handler.text(sb.toString());

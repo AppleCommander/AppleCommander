@@ -21,6 +21,7 @@ package org.applecommander.converter;
 
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.resource.FontFamily;
+import org.applecommander.util.AppleCharacterSet;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
@@ -125,7 +126,7 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
                 sb.append("\t");
             }
             else {
-                sb.append(Character.toString(ch));
+                sb.append(AppleCharacterSet.forIIGSChar(ch));
             }
         }
         textBlock.readUnsignedByte();   // consume the $0D

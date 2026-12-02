@@ -21,7 +21,7 @@ package org.applecommander.converter;
 
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.resource.*;
-import org.applecommander.util.MouseText;
+import org.applecommander.util.AppleCharacterSet;
 
 public class TeachConverter implements WordProcessorConverter {
     private final String text;
@@ -62,7 +62,7 @@ public class TeachConverter implements WordProcessorConverter {
             handler.font(font.getFamily());
             handler.control(Control.FONT_SIZE, font.getSize());
             int end = Math.min(pos + styleItem.length(), text.length());
-            handler.text(MouseText.convert(text.substring(pos, end)));
+            handler.text(AppleCharacterSet.forIIGSText(text.substring(pos, end)));
             pos = end;
         }
     }
