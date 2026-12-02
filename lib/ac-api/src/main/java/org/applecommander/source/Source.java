@@ -51,7 +51,7 @@ import java.util.Optional;
 /// code like this:
 ///
 /// ```java
-/// import com.webcodepro.applecommander.storage.Sources;
+/// import org.applecommander.source.Sources;
 /// Sources.create(Path.of(filename)).ifPresent(source -> {
 ///     // do something with the Source
 ///     System.out.println(source.getSize());
