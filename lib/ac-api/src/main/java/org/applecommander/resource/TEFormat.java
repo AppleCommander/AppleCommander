@@ -32,7 +32,7 @@ public record TEFormat(int version, List<TERuler> theRulerList, List<TEStyle> th
         int rulerListLength = data.readInt();
         DataBuffer rulerListData = data.readBuffer(rulerListLength);
         List<TERuler> theRulerList = new ArrayList<>();
-        while (rulerListData.hasRemaining()) {
+        while (rulerListData.hasRemaining() && rulerListData.remainingBytes() >= TERuler.MINIMUM_LENGTH) {
             theRulerList.add(new TERuler(rulerListData));
         }
         int styleListLength = data.readInt();

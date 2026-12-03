@@ -27,6 +27,8 @@ import java.util.List;
 /// Defines the characteristics of a `TextEdit` ruler.
 public record TERuler(int leftMargin, int leftIndent, int rightMargin, int just, int extraLS, int userData,
                       List<TabItem> theTabs, int regularTab) {
+    public static final int MINIMUM_LENGTH = 20;
+
     public TERuler(DataBuffer data) {
         int leftMargin = data.readUnsignedShort();
         int leftIndent = data.readUnsignedShort();
