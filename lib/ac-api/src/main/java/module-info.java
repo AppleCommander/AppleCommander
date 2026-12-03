@@ -10,6 +10,7 @@ module org.applecommander.api {
     requires org.applecommander.bastools;
     requires com.google.common;
     requires org.applecommander.applesingle;
+    requires org.apache.commons.lang3;
 
     // Legacy APIs
     exports com.webcodepro.applecommander.storage;

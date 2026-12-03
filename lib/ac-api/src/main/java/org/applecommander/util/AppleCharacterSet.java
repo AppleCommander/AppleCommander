@@ -19,6 +19,8 @@
  */
 package org.applecommander.util;
 
+import org.apache.commons.lang3.SystemUtils;
+
 /// Common Apple character set handling.
 public class AppleCharacterSet {
     /// Translate a string that may have MouseText characters.
@@ -35,14 +37,8 @@ public class AppleCharacterSet {
     public static String forMouseTextChar(int ch) {
         StringBuilder sb = new StringBuilder();
         switch (ch) {
-            case 0xc0 -> {
-                sb.append(Character.toChars(0x1FBE9));
-                sb.append(Character.toChars(0x1FBEB));
-            }
-            case 0xc1 -> {
-                sb.append(Character.toChars(0x1FBE1));
-                sb.append(Character.toChars(0x1FBE3));
-            }
+            case 0xc0 -> addClosedApple(sb);
+            case 0xc1 -> addOpenApple(sb);
             case 0xc2 -> sb.append(Character.toChars(0x1fbb0));
             case 0xc3 -> {
                 sb.append(Character.toChars(0x231B));
@@ -92,16 +88,10 @@ public class AppleCharacterSet {
     public static String forIIGSChar(int ch) {
         StringBuilder sb = new StringBuilder();
         switch (ch) {
-            case 0x11 -> {
-                sb.append(Character.toChars(0x1FBE9));
-                sb.append(Character.toChars(0x1FBEB));
-            }
+            case 0x11 -> addClosedApple(sb);
             case 0x12 -> sb.append(Character.toChars(0x2713));
             case 0x13 -> sb.append(Character.toChars(0x25c6));
-            case 0x14 -> {
-                sb.append(Character.toChars(0x1FBE1));
-                sb.append(Character.toChars(0x1FBE3));
-            }
+            case 0x14 -> addOpenApple(sb);
             case 0xa0 -> sb.append(Character.toChars(0x1c2));
             case 0xa1 -> sb.append(Character.toChars(0xb0));
             case 0xa2 -> sb.append(Character.toChars(0xa2));
@@ -169,5 +159,30 @@ public class AppleCharacterSet {
             default -> sb.append((char) ch);
         }
         return sb.toString();
+    }
+
+    /// Add the glyph(s) for a Closed Apple. This varies, as the Mac has a custom
+    /// entry to include these glyphs.
+    public static void addClosedApple(StringBuilder sb) {
+        if (SystemUtils.IS_OS_MAC_OSX) {
+            sb.append(Character.toChars(0xF8FF));
+        }
+        else {
+            sb.append(Character.toChars(0x1FBE9));
+            sb.append(Character.toChars(0x1FBEB));
+        }
+    }
+
+    /// Add the glyph(s) for an Open Apple. This varies, as the Mac has a custom
+    /// entry to include these glyphs.
+    public static void addOpenApple(StringBuilder sb) {
+        if (SystemUtils.IS_OS_MAC_OSX) {
+            sb.append(Character.toChars(0xF8FF));
+            sb.append(Character.toChars(0xF87F));
+        }
+        else {
+            sb.append(Character.toChars(0x1FBE1));
+            sb.append(Character.toChars(0x1FBE3));
+        }
     }
 }
