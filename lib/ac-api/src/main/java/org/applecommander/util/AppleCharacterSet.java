@@ -22,6 +22,9 @@ package org.applecommander.util;
 import org.apache.commons.lang3.SystemUtils;
 
 /// Common Apple character set handling.
+///
+/// Note: If we use a String, Java marks any unknown characters with
+/// the question-mark glyph and there is nothing left to convert!
 public class AppleCharacterSet {
     /// Translate a string that may have MouseText characters.
     public static String forMouseText(String string) {
@@ -77,10 +80,12 @@ public class AppleCharacterSet {
         return sb.toString();
     }
 
-    /// Translate a string that may have IIGS characters.
-    public static String forIIGSText(String string) {
+    /// Translate a sequence of bytes that may have IIGS Characters.
+    public static String forIIGSText(DataBuffer slice) {
         StringBuilder sb = new StringBuilder();
-        string.chars().forEach(ch -> sb.append(forIIGSChar(ch)));
+        while (slice.hasRemaining()) {
+            sb.append(forIIGSChar(slice.readUnsignedByte()));
+        }
         return sb.toString();
     }
 

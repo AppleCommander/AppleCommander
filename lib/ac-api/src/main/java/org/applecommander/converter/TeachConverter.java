@@ -22,14 +22,14 @@ package org.applecommander.converter;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.resource.*;
 import org.applecommander.util.AppleCharacterSet;
+import org.applecommander.util.DataBuffer;
 
 public class TeachConverter implements WordProcessorConverter {
-    private final String text;
+    private final DataBuffer dataFork;
     private final TEFormat format;
 
     public TeachConverter(FileEntry fileEntry) {
-        this.text = new String(fileEntry.getDataFork().asBytes());
-
+        this.dataFork = fileEntry.getDataFork();
         ResourceFork resourceFork = ResourceFork.read(fileEntry);
         this.format = resourceFork.find(0x8012, 0x00000001, TEFormat::new).orElse(null);
     }
@@ -39,7 +39,7 @@ public class TeachConverter implements WordProcessorConverter {
     public void convert(EventHandler handler) {
         // Just in case we don't have the format information
         if (format == null) {
-            handler.text(text);
+            handler.text(AppleCharacterSet.forIIGSText(dataFork));
             return;
         }
 
@@ -61,8 +61,8 @@ public class TeachConverter implements WordProcessorConverter {
             handler.control(font.isUnderline() ? Control.BEGIN_UNDERLINE : Control.END_UNDERLINE);
             handler.font(font.getFamily());
             handler.control(Control.FONT_SIZE, font.getSize());
-            int end = Math.min(pos + styleItem.length(), text.length());
-            handler.text(AppleCharacterSet.forIIGSText(text.substring(pos, end)));
+            int end = Math.min(pos + styleItem.length(), dataFork.limit());
+            handler.text(AppleCharacterSet.forIIGSText(dataFork.slice(pos, end-pos)));
             pos = end;
         }
     }
