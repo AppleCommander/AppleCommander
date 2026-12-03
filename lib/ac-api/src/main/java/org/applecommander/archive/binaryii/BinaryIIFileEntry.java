@@ -93,7 +93,7 @@ public class BinaryIIFileEntry implements FileEntry, BinaryIIConstants {
     }
     public String getFileTypeText() {
         // TODO do we need to pay attention to OS Type or is this usually just ProDOS files?
-        return ProdosUtils.getFileTypeText(getFileType(), getAuxType());
+        return ProdosUtils.getFileTypeText(getFileType(), getAuxType(), getStorageType());
     }
 
     public int getAuxType() {

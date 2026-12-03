@@ -74,7 +74,7 @@ public class ShrinkitFileEntry implements FileEntry {
 
     public String getFileTypeText() {
         if (headerBlock.getFileSysId() == 1) {
-            return ProdosUtils.getFileTypeText((int) headerBlock.getFileType(), (int) headerBlock.getExtraType());
+            return ProdosUtils.getFileTypeText((int) headerBlock.getFileType(), (int) headerBlock.getExtraType(), getStorageType());
         }
         // FIXME
         return "?";
