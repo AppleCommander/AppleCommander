@@ -21,7 +21,6 @@ package org.applecommander.javafx.content.view;
 
 import javafx.scene.Node;
 import javafx.scene.control.*;
-import javafx.scene.layout.HBox;
 import org.applecommander.disassembler.api.Disassembler;
 import org.applecommander.disassembler.api.Instruction;
 import org.applecommander.disassembler.api.InstructionSet;
@@ -40,7 +39,7 @@ import java.util.*;
 public class DisassemblyView extends NavigableTextView {
     private final InstructionSet instructionSet;
     private final String buttonText;
-    private final HBox toolBar;
+    private final ToolBar toolBar;
     private final ToggleButton codeButton;
     private final ToggleButton mliButton;
     private final List<Integer> entryPoints = new ArrayList<>();
@@ -64,8 +63,7 @@ public class DisassemblyView extends NavigableTextView {
                 "MLI", e -> refresh());
         Button addressButton = FxUtils.createButton("start-address.png", "Address",
                 e -> setStartAddress());
-        this.toolBar = new HBox(this.codeButton, this.mliButton, addressButton);
-        this.toolBar.setSpacing(6);
+        this.toolBar = new ToolBar(this.codeButton, this.mliButton, addressButton);
         // Setup data for disassembly once.
         ProdosAttributes attributes = parent.getFileEntry().getProdosAttributes();
         this.startAddress = attributes.auxType();
