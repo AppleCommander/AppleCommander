@@ -89,10 +89,14 @@ public class AppleCharacterSet {
         return sb.toString();
     }
 
-    /// Translate a IIGS character into Unicode.
+    /// Translate a IIGS character into Unicode.  Note that this also
+    /// handles the Apple II tab and carriage-return translation to ensure
+    /// uniform output.
     public static String forIIGSChar(int ch) {
         StringBuilder sb = new StringBuilder();
         switch (ch) {
+            case 0x09 -> sb.append("\t");
+            case 0x0d -> sb.append("\n");
             case 0x11 -> addClosedApple(sb);
             case 0x12 -> sb.append(Character.toChars(0x2713));
             case 0x13 -> sb.append(Character.toChars(0x25c6));
@@ -173,8 +177,7 @@ public class AppleCharacterSet {
             sb.append(Character.toChars(0xF8FF));
         }
         else {
-            sb.append(Character.toChars(0x1FBE9));
-            sb.append(Character.toChars(0x1FBEB));
+            sb.append("CA");
         }
     }
 
@@ -186,8 +189,7 @@ public class AppleCharacterSet {
             sb.append(Character.toChars(0xF87F));
         }
         else {
-            sb.append(Character.toChars(0x1FBE1));
-            sb.append(Character.toChars(0x1FBE3));
+            sb.append("OA");
         }
     }
 }
