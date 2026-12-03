@@ -68,6 +68,7 @@ module org.applecommander.api {
     exports org.applecommander.ui;
     exports org.applecommander.usage;
     exports org.applecommander.util;
+    exports org.applecommander.generator;
 
     // FileStore discovery mechanisms
     uses org.applecommander.filestore.FileStoreFactory;

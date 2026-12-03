@@ -21,6 +21,8 @@ package org.applecommander.javafx.content.view;
 
 import javafx.scene.Node;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.text.TextAlignment;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.WordProcessorConverter;
@@ -28,6 +30,7 @@ import org.applecommander.converter.WordProcessorConverter.Control;
 import org.applecommander.converter.WordProcessorConverter.DocumentSection;
 import org.applecommander.converter.WordProcessorConverter.EventHandler;
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.generator.WordProcessorHtmlGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
 import org.applecommander.resource.FontFamily;
@@ -88,6 +91,24 @@ public class WordProcessorView extends FormattedTextView {
     /// container.
     public Optional<Node> getAdditionalToolbarButtons() {
         return Optional.of(showDetail);
+    }
+
+    /// Perform a copy of the contents to the clipboard.
+    @Override
+    public void copy() {
+        Clipboard clipboard = Clipboard.getSystemClipboard();
+        ClipboardContent content = new ClipboardContent();
+        content.putString(textArea.getText());
+        try {
+            double requestedFontSize = parent.fontSizeProperty().getValue();
+            double fontAdjustment = requestedFontSize - smallestFontSize;
+            WordProcessorHtmlGenerator generator = new WordProcessorHtmlGenerator((int)fontAdjustment);
+            converter.convert(generator);
+            content.putHtml(generator.get());
+        } catch (Throwable _) {
+            // ignore
+        }
+        clipboard.setContent(content);
     }
 
     /// The RichTextFX component takes styling by CSS, and the styles replace the existing
@@ -226,7 +247,6 @@ public class WordProcessorView extends FormattedTextView {
             if (showDetail) {
                 // Stick the paragraph symbol at the line ending; make spaces visible.
                 text = text.replace("\n", "¶\n")
-                        .replace("\r", "¶\n")
                         .replace(" ", "·");
             }
             textArea.setParagraphStyle(textArea.getCurrentParagraph(), styleTracker.getParagraphStyle());
