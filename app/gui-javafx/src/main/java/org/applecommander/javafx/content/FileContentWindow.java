@@ -127,6 +127,10 @@ public class FileContentWindow {
         stage.show();
     }
 
+    public Stage getStage() {
+        return stage;
+    }
+
     public void close() {
         stage.close();
     }

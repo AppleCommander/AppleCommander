@@ -19,11 +19,16 @@
  */
 package org.applecommander.javafx.content.view;
 
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToolBar;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.text.TextAlignment;
+import javafx.stage.FileChooser;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.WordProcessorConverter;
 import org.applecommander.converter.WordProcessorConverter.Control;
@@ -31,16 +36,21 @@ import org.applecommander.converter.WordProcessorConverter.DocumentSection;
 import org.applecommander.converter.WordProcessorConverter.EventHandler;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.generator.WordProcessorHtmlGenerator;
+import org.applecommander.generator.WordProcessorPDFGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
 import org.applecommander.resource.FontFamily;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Optional;
 
 /// Provides a common view to word processing documents.
 public class WordProcessorView extends FormattedTextView {
     private final String fileTypeText;
     private final WordProcessorConverter converter;
+    private final ToolBar toolBar;
     private final ToggleButton showDetail;
     private final double smallestFontSize;
 
@@ -54,12 +64,58 @@ public class WordProcessorView extends FormattedTextView {
             refresh();
             scrollPane.scrollYToPixel(position);
         });
+        MenuItem exportAsHTML = new MenuItem("HTML...");
+        exportAsHTML.setOnAction(this::exportFileAsHTML);
+        MenuItem exportAsPDF = new MenuItem("PDF...");
+        exportAsPDF.setOnAction(this::exportFileAsPDF);
+        MenuButton exportButton = FxUtils.createMenuButton("export-document.png", "Export");
+        exportButton.getItems().addAll(exportAsHTML, exportAsPDF);
+        this.toolBar = new ToolBar(showDetail, exportButton);
 
         // Figure out the baseline font size
         FontSizeCaptureEventHandler captureHandler = new FontSizeCaptureEventHandler();
         converter.convert(captureHandler);
         this.smallestFontSize = captureHandler.getFontSize();
         refresh();
+    }
+
+    private Optional<File> getExportFileName(String title, String description, String extensions) {
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle(title);
+        FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter(description, extensions);
+        fileChooser.getExtensionFilters().add(filter);
+        fileChooser.setSelectedExtensionFilter(filter);
+        File selectedFile = fileChooser.showSaveDialog(parent.getStage());
+        return Optional.ofNullable(selectedFile);
+    }
+
+    private void exportFileAsPDF(ActionEvent actionEvent) {
+        getExportFileName("Export as PDF", "PDF Document", "*.pdf").ifPresent(file -> {
+            try {
+                double requestedFontSize = parent.fontSizeProperty().getValue();
+                double fontAdjustment = requestedFontSize - smallestFontSize;
+                WordProcessorPDFGenerator generator = new WordProcessorPDFGenerator(parent.getFileEntry().getName(),
+                        (int)fontAdjustment);
+                converter.convert(generator);
+                Files.write(file.toPath(), generator.getPDF());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as PDF", e);
+            }
+        });
+    }
+
+    private void exportFileAsHTML(ActionEvent actionEvent) {
+        getExportFileName("Export as HTML", "HTML Document", "*.html").ifPresent(file -> {
+            try {
+                double requestedFontSize = parent.fontSizeProperty().getValue();
+                double fontAdjustment = requestedFontSize - smallestFontSize;
+                WordProcessorHtmlGenerator generator = new WordProcessorHtmlGenerator((int)fontAdjustment);
+                converter.convert(generator);
+                Files.writeString(file.toPath(), generator.get());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as HTML", e);
+            }
+        });
     }
 
     /// Refresh the contents of the text area.
@@ -90,7 +146,7 @@ public class WordProcessorView extends FormattedTextView {
     /// with as a `Button` but multiple buttons should be in an `HBox` or similar
     /// container.
     public Optional<Node> getAdditionalToolbarButtons() {
-        return Optional.of(showDetail);
+        return Optional.of(toolBar);
     }
 
     /// Perform a copy of the contents to the clipboard.
