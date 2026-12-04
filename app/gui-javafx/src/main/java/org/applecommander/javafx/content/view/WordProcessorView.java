@@ -35,7 +35,7 @@ import org.applecommander.converter.WordProcessorConverter.Control;
 import org.applecommander.converter.WordProcessorConverter.DocumentSection;
 import org.applecommander.converter.WordProcessorConverter.EventHandler;
 import org.applecommander.filestore.FileEntry;
-import org.applecommander.generator.WordProcessorHtmlGenerator;
+import org.applecommander.generator.WordProcessorHTMLGenerator;
 import org.applecommander.generator.WordProcessorPDFGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
@@ -109,7 +109,7 @@ public class WordProcessorView extends FormattedTextView {
             try {
                 double requestedFontSize = parent.fontSizeProperty().getValue();
                 double fontAdjustment = requestedFontSize - smallestFontSize;
-                WordProcessorHtmlGenerator generator = new WordProcessorHtmlGenerator((int)fontAdjustment);
+                WordProcessorHTMLGenerator generator = new WordProcessorHTMLGenerator((int)fontAdjustment);
                 converter.convert(generator);
                 Files.writeString(file.toPath(), generator.get());
             } catch (IOException e) {
@@ -158,7 +158,7 @@ public class WordProcessorView extends FormattedTextView {
         try {
             double requestedFontSize = parent.fontSizeProperty().getValue();
             double fontAdjustment = requestedFontSize - smallestFontSize;
-            WordProcessorHtmlGenerator generator = new WordProcessorHtmlGenerator((int)fontAdjustment);
+            WordProcessorHTMLGenerator generator = new WordProcessorHTMLGenerator((int)fontAdjustment);
             converter.convert(generator);
             content.putHtml(generator.get());
         } catch (Throwable _) {

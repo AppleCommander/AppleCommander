@@ -28,13 +28,13 @@ import java.io.StringWriter;
 
 /// Convert a word processor set of events into HTML.
 /// Note that spans are used for alignment and font details. Lots and lots of spans.
-public class WordProcessorHtmlGenerator implements EventHandler {
+public class WordProcessorHTMLGenerator implements EventHandler {
     private final StringWriter sw = new StringWriter();
     private final PrintWriter pw = new PrintWriter(sw);
     private final StyleTracker styleTracker;
     private DocumentSection currentSection = DocumentSection.BODY;
 
-    public WordProcessorHtmlGenerator(int fontAdjustment) {
+    public WordProcessorHTMLGenerator(int fontAdjustment) {
         this.styleTracker = new StyleTracker(fontAdjustment);
         reset();
     }
