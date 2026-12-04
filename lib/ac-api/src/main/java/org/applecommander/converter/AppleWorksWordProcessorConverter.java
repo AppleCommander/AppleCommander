@@ -38,6 +38,7 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
         final int sfMinVers = data.getUnsignedByte(183);
         data.position(300);
         boolean first = true;
+        DocumentSection currentSection = DocumentSection.BODY;
         while (data.hasRemaining()) {
             int byte0 = data.readUnsignedByte();
             int byte1 = data.readUnsignedByte();
@@ -101,15 +102,22 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
                 case 0xe7 -> handler.control(Control.SPACING_DOUBLE);
                 case 0xe8 -> handler.control(Control.SPACING_TRIPLE);
                 case 0xe9 -> handler.control(Control.PAGE_BREAK);
-                case 0xec -> handler.section(DocumentSection.HEADER);
-                case 0xed -> handler.section(DocumentSection.FOOTER);
+                case 0xec -> {
+                    currentSection = DocumentSection.HEADER;
+                    handler.section(DocumentSection.HEADER);
+                }
+                case 0xed -> {
+                    currentSection = DocumentSection.FOOTER;
+                    handler.section(DocumentSection.FOOTER);
+                }
                 case 0xef -> handler.control(Control.SET_PAGE_NUMBER, byte0);
                 case 0xfe -> handler.control(Control.SET_PAGE_NUMBER, byte0 + 256);
                 default -> {}
             }
             // Check if we need to turn off headers or footers.
-            if (byte1 != 0xec && byte1 != 0xed) {
+            if (currentSection != DocumentSection.BODY && byte1 != 0xec && byte1 != 0xed) {
                 handler.section(DocumentSection.BODY);
+                currentSection = DocumentSection.BODY;
             }
         }
     }
