@@ -318,6 +318,9 @@ public class WordProcessorView extends FormattedTextView {
         /// Identifies which section of the document is being processed.
         @Override
         public void section(WordProcessorConverter.DocumentSection documentSection) {
+            if (showDetail) {
+                showControlDetail(documentSection.name().toLowerCase());
+            }
             this.currentSection = documentSection;
         }
 
