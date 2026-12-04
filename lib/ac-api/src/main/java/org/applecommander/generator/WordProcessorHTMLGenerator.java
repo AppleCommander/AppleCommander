@@ -65,11 +65,12 @@ public class WordProcessorHTMLGenerator implements EventHandler {
         }
         pw.printf("<span style='%s'>", styleTracker.getHtmlStyle());
         for (char ch : text.toCharArray()) {
-            if (ch == '\n') {
-                pw.println("\n<br/>\n");
-            }
-            else {
-                pw.print(ch);
+            switch (ch) {
+                case '\n' -> pw.println("\n<br/>\n");
+                case '<' -> pw.print("&lt;");
+                case '>' -> pw.print("&gt;");
+                case '&' -> pw.print("&amp;");
+                default -> pw.print(ch);
             }
         }
         pw.printf("</span>");
