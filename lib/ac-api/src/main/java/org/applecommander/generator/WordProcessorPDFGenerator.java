@@ -61,6 +61,8 @@ public class WordProcessorPDFGenerator implements EventHandler {
         if (!currentParagraph.isEmpty()) {
             document.add(currentParagraph);
         }
+        // be certain any header/footer activity is also completed
+        section(DocumentSection.BODY);
         document.close();
         return outputStream.toByteArray();
     }
@@ -85,8 +87,7 @@ public class WordProcessorPDFGenerator implements EventHandler {
                 chunk.append("\n");
                 if (!chunk.isEmpty()) {
                     currentParagraph.add(chunk);
-                    document.add(currentParagraph);
-                    currentParagraph = new Paragraph();
+                    nextParagraph();
                     chunk = createChunk();
                 }
             }
@@ -148,6 +149,13 @@ public class WordProcessorPDFGenerator implements EventHandler {
         return chunk;
     }
 
+    private void nextParagraph() {
+        int priorAlignment = currentParagraph.getAlignment();
+        document.add(currentParagraph);
+        currentParagraph = new Paragraph();
+        currentParagraph.setAlignment(priorAlignment);
+    }
+
     private Font getFont() {
         StringBuilder sb = new StringBuilder(currentFontFamily.text);
         if (isBold) sb.append(",bold");
@@ -198,8 +206,7 @@ public class WordProcessorPDFGenerator implements EventHandler {
             case SET_PAGE_NUMBER -> document.setPageCount(arg0);
             case PAGE_BREAK -> {
                 if (!currentParagraph.isEmpty()) {
-                    document.add(currentParagraph);
-                    currentParagraph = new Paragraph();
+                    nextParagraph();
                 }
                 document.newPage();
             }
@@ -225,7 +232,7 @@ public class WordProcessorPDFGenerator implements EventHandler {
         if (currentSection == DocumentSection.HEADER) {
             document.setHeader(createHeaderFooter());
         }
-        else {
+        else if (currentSection == DocumentSection.FOOTER) {
             document.setFooter(createHeaderFooter());
         }
         this.currentSection = documentSection;
