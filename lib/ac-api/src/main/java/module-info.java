@@ -11,6 +11,7 @@ module org.applecommander.api {
     requires com.google.common;
     requires org.applecommander.applesingle;
     requires org.apache.commons.lang3;
+    requires com.github.librepdf.openpdf;
 
     // Legacy APIs
     exports com.webcodepro.applecommander.storage;
