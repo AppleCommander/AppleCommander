@@ -372,6 +372,12 @@ public class FileStoreWindow {
                 openNewWindow(fileStores);
                 return;
             }
+            if (changeCount.getValue() > 0) {
+                if (!showYesNoDialog("Unsaved Data",
+                        "This image has changes and has not been saved. Open anyway?")) {
+                    return;
+                }
+            }
         }
 
         // Clean up anything being looked at
