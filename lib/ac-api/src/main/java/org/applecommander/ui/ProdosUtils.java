@@ -22,8 +22,9 @@ package org.applecommander.ui;
 import org.applecommander.util.FileMagic;
 
 public abstract class ProdosUtils {
-    public static String getFileTypeText(int fileType, int auxType) {
-        return FileMagic.getProdosFileTypeText(fileType, auxType);
+    public static String getFileTypeText(int fileType, int auxType, int storageType) {
+        String modifier = storageType == 0x5 ? "+" : "";
+        return FileMagic.getProdosFileTypeText(fileType, auxType) + modifier;
     }
 
     public static String getStorageTypeText(int storageType) {

@@ -10,6 +10,8 @@ module org.applecommander.api {
     requires org.applecommander.bastools;
     requires com.google.common;
     requires org.applecommander.applesingle;
+    requires org.apache.commons.lang3;
+    requires com.github.librepdf.openpdf;
 
     // Legacy APIs
     exports com.webcodepro.applecommander.storage;
@@ -67,6 +69,7 @@ module org.applecommander.api {
     exports org.applecommander.ui;
     exports org.applecommander.usage;
     exports org.applecommander.util;
+    exports org.applecommander.generator;
 
     // FileStore discovery mechanisms
     uses org.applecommander.filestore.FileStoreFactory;

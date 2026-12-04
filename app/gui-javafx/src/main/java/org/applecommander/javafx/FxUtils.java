@@ -54,6 +54,21 @@ public class FxUtils {
         return button;
     }
 
+    public static MenuButton createMenuButton(String url, String text) {
+        ImageView imageView = new ImageView(imageUrl(url));
+        imageView.setFitHeight(24);
+        imageView.setFitWidth(24);
+        imageView.setPreserveRatio(true);
+        Label label = new Label(text);
+        VBox vbox = new VBox(imageView, label);
+        vbox.setSpacing(2);
+        vbox.setAlignment(Pos.CENTER);
+        MenuButton button = new MenuButton();
+        button.setGraphic(vbox);
+        button.setFocusTraversable(false);
+        return button;
+    }
+
     public static Button createSmallButton(String url, EventHandler<ActionEvent> eventHandler) {
         ImageView imageView = new ImageView(imageUrl(url));
         imageView.setFitHeight(16);

@@ -42,19 +42,28 @@ public enum FontFamily {
     TORONTO(9, false, "Toronto"),
     CAIRO(11, false, "Cairo"),
     LOS_ANGELES(12, false, "Los Angeles"),
+    ZAPF_DINGBATS(13, false, "Zapf Dingbats"),
+    BOOKMAN(14, false, "Bookman"),
+    HELVETICA_NARROW(15, false, "Helvetica Narrow"),
+    PALATINO(16, false, "Palatino"),
+    ZAPF_CHANCERY(18, false, "Zapf Chancery"),
     TIMES(20, false, "Times"),
     HELVETICA(21, false, "Helvetica"),
     COURIER(22, true, "Courier"),
     SYMBOL(23, false, "Symbol"),
     TALIESIN(24, false, "Taliesin"),
+    AVANT_GARDE(33, false, "Avant Garde"),
+    NEW_CENTURY_SCHOOLBOOK(34, false, "New Century Schoolbook"),
     DEFAULT_MONOSPACE(0x8000, true, "Monospace"),
     DEFAULT_PROPORTIONAL(0x8001, false, "Proportional");
 
     public final int id;
     public final boolean fixedWidth;
+    public final String text;
 
     FontFamily(int id, boolean fixedWidth, String text) {
         this.id = id;
         this.fixedWidth = fixedWidth;
+        this.text = text;
     }
 }

@@ -40,5 +40,6 @@ patch org.fxmisc.flowless jars/flowless-*.jar
 patch org.fxmisc.undo jars/undofx-*.jar
 patch wellbehavedfx jars/wellbehavedfx-*.jar
 patch org.fxmisc.richtext jars/richtextfx-*.jar
+patch com.github.librepdf.openpdf jars/openpdf-*.jar
 
 popd

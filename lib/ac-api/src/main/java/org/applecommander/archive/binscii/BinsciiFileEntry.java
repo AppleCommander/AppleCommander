@@ -105,7 +105,7 @@ public class BinsciiFileEntry implements FileEntry, BinsciiConstants {
         return header.getUnsignedByte(OFFSET_FILETYPE);
     }
     public String getFileTypeText() {
-        return ProdosUtils.getFileTypeText(getFileType(), getAuxType());
+        return ProdosUtils.getFileTypeText(getFileType(), getAuxType(), getStorageType());
     }
     public int getAuxType() {
         return header.getUnsignedShort(OFFSET_AUXTYPE);

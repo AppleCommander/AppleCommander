@@ -452,6 +452,9 @@ public class DataBuffer {
     public boolean hasRemaining() {
         return this.buffer.hasRemaining();
     }
+    public int remainingBytes() {
+        return limit() - position();
+    }
     public int position() {
         return this.buffer.position();
     }

@@ -144,9 +144,6 @@ public class FileStoreWindow {
                 new Image(imageUrl("AppleCommanderIcon-48x48.png")),
                 new Image(imageUrl("AppleCommanderIcon-64x64.png"))
         );
-        stage.setOnCloseRequest(event -> {
-            controller.closeAllChildWindows();
-        });
 
         // Bind keyboard shortcuts in controller
         try {
@@ -167,8 +164,10 @@ public class FileStoreWindow {
                 if (!showYesNoDialog("Unsaved Data",
                         "This image has changes and has not been saved. Exit anyway?")) {
                     event.consume();
+                    return;
                 }
             }
+            closeAllChildWindows();
         });
 
         openFileButton = createButton("open-file.png", "Open", _ -> openFile());
@@ -271,8 +270,13 @@ public class FileStoreWindow {
         Objects.requireNonNull(contentWindow);
         childWindows.add(contentWindow);
     }
+    public void removeChildWindow(FileContentWindow contentWindow) {
+        Objects.requireNonNull(contentWindow);
+        childWindows.remove(contentWindow);
+    }
     public void closeAllChildWindows() {
         childWindows.forEach(FileContentWindow::close);
+        childWindows.clear();
     }
 
     public Stage getPrimaryStage() {
@@ -367,6 +371,12 @@ public class FileStoreWindow {
             if (result.get() == newWindow) {
                 openNewWindow(fileStores);
                 return;
+            }
+            if (changeCount.getValue() > 0) {
+                if (!showYesNoDialog("Unsaved Data",
+                        "This image has changes and has not been saved. Open anyway?")) {
+                    return;
+                }
             }
         }
 
