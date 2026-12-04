@@ -39,6 +39,7 @@ import org.applecommander.generator.WordProcessorHTMLGenerator;
 import org.applecommander.generator.WordProcessorPDFGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
+import org.applecommander.javafx.settings.Settings;
 import org.applecommander.resource.FontFamily;
 
 import java.io.File;
@@ -85,8 +86,13 @@ public class WordProcessorView extends FormattedTextView {
         FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter(description, extensions);
         fileChooser.getExtensionFilters().add(filter);
         fileChooser.setSelectedExtensionFilter(filter);
+        Settings.getLastExportDirectory().ifPresent(fileChooser::setInitialDirectory);
         File selectedFile = fileChooser.showSaveDialog(parent.getStage());
-        return Optional.ofNullable(selectedFile);
+        if (selectedFile == null) {
+            return Optional.empty();
+        }
+        Settings.setLastExportDirectory(selectedFile.getParentFile());
+        return Optional.of(selectedFile);
     }
 
     private void exportFileAsPDF(ActionEvent actionEvent) {

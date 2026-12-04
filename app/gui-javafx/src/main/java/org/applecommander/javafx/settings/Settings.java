@@ -31,6 +31,7 @@ import java.util.prefs.Preferences;
 
 public abstract class Settings {
     private static final String IMAGE_DIRECTORY_KEY = "image_directory";
+    private static final String EXPORT_DIRECTORY_KEY = "export_directory";
     private static final String THEME_SELECTION = "theme_selection";
     private static final String EXPORT_OPTION = "export_option";
     private static final String IMPORT_DECODE_APPLESINGLE = "import_decode_applesingle";
@@ -52,6 +53,23 @@ public abstract class Settings {
         if (directory.isDirectory()) {
             Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
             prefs.put(IMAGE_DIRECTORY_KEY, directory.getAbsolutePath());
+        }
+    }
+
+    public static Optional<File> getLastExportDirectory() {
+        Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
+        String directoryPath = prefs.get(EXPORT_DIRECTORY_KEY, null);
+        if (directoryPath == null || directoryPath.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new File(directoryPath));
+    }
+
+    public static void setLastExportDirectory(File directory) {
+        Objects.requireNonNull(directory);
+        if (directory.isDirectory()) {
+            Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
+            prefs.put(EXPORT_DIRECTORY_KEY, directory.getAbsolutePath());
         }
     }
 
