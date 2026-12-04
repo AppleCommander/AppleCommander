@@ -149,6 +149,7 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
             dialog.showAndWait().ifPresent(name -> {
                 if (selectedDirectory.getValue() instanceof WritableDirectory directory) {
                     directory.createDirectory(name);
+                    fileStoreWindow.addChange();
                 }
             });
         });
@@ -184,6 +185,7 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
                 supportsDirectories.setValue(newValue.can(Capability.SUPPORTS_DIRECTORIES));
                 supportsFileDeletion.setValue(newValue.can(Capability.SUPPORTS_DELETED_FILES));
                 showingDetailProperty.set(false);
+                createDirectoryButton.setDisable(!newValue.can(Capability.CREATE_DIRECTORIES));
                 newValue.addChangeListener(this);
             }
         });
@@ -511,7 +513,7 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
                 FileStoreWindow.openNewWindow(inspected.fileStores);
             }
             default -> {
-                FileContentWindow contentWindow = new FileContentWindow(selectedRow);
+                FileContentWindow contentWindow = new FileContentWindow(fileStoreWindow, selectedRow);
                 this.fileStoreWindow.addChildWindow(contentWindow);
                 contentWindow.show();
             }
