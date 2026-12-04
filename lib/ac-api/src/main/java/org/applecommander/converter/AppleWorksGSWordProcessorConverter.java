@@ -48,6 +48,7 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         // Each of the 3 sections are structured the same and handled identically.
         // The names have been slightly altered to be more generic.
         for (DocumentSection section : List.of(DocumentSection.BODY, DocumentSection.HEADER, DocumentSection.FOOTER)) {
+            handler.section(section);
             final int count = data.readUnsignedShort();
             // Save Arrays
             List<SaveArray> saveArrays = readSaveArrays(section, data, count);
