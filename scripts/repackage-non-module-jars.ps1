@@ -55,6 +55,7 @@ try {
     Patch-Module org.fxmisc.undo "jars/undofx-*.jar"
     Patch-Module wellbehavedfx "jars/wellbehavedfx-*.jar"
     Patch-Module org.fxmisc.richtext "jars/richtextfx-*.jar"
+    Patch-module com.github.librepdf.openpdf "jars/openpdf-*.jar"
 }
 finally {
     Pop-Location
