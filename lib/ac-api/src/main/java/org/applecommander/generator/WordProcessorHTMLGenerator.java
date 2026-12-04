@@ -80,6 +80,9 @@ public class WordProcessorHTMLGenerator implements EventHandler {
     /// situations.
     @Override
     public void control(Control control, int... args) {
+        if (currentSection != DocumentSection.BODY) {
+            return;
+        }
         int arg0 = args.length > 0 ? args[0] : 0;
         switch (control) {
             case BEGIN_BOLD -> styleTracker.setBold(true);
@@ -112,6 +115,9 @@ public class WordProcessorHTMLGenerator implements EventHandler {
     /// on the system, so leaving that to implementation to "figure it out."
     @Override
     public void font(FontFamily fontFamily) {
+        if (currentSection != DocumentSection.BODY) {
+            return;
+        }
         styleTracker.setFontFamily(fontFamily);
     }
 
