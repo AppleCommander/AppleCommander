@@ -34,12 +34,14 @@ import org.applecommander.filestore.ContentType;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.view.*;
+import org.applecommander.javafx.filestore.FileStoreWindow;
 import org.applecommander.javafx.settings.Settings;
 
 import java.net.URL;
 import java.util.Objects;
 
 public class FileContentWindow {
+    private final FileStoreWindow parent;
     private final BorderPane window;
     private final ToolBar toolBar;
     private final Label statusBar;
@@ -53,14 +55,16 @@ public class FileContentWindow {
     private final FileEntry fileEntry;
     private FileContentView currentView;
 
-    public FileContentWindow(FileEntry fileEntry) {
+    public FileContentWindow(FileStoreWindow parent, FileEntry fileEntry) {
+        this.parent = parent;
+        this.fileEntry = fileEntry;
+
         this.toolBar = new ToolBar();
 
         this.statusBar = new Label();
         this.statusBar.setPadding(new Insets(6));
         this.statusBar.setAlignment(Pos.CENTER_LEFT);
 
-        this.fileEntry = fileEntry;
         this.fontSizeProperty.set(Font.getDefault().getSize() + 1.0);
 
         this.window = new BorderPane();
@@ -125,6 +129,9 @@ public class FileContentWindow {
         stage.toFront();
         stage.requestFocus();
         stage.show();
+        stage.setOnCloseRequest(_ -> {
+            parent.removeChildWindow(this);
+        });
     }
 
     public Stage getStage() {

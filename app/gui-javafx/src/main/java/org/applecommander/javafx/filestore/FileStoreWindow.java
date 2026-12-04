@@ -271,6 +271,10 @@ public class FileStoreWindow {
         Objects.requireNonNull(contentWindow);
         childWindows.add(contentWindow);
     }
+    public void removeChildWindow(FileContentWindow contentWindow) {
+        Objects.requireNonNull(contentWindow);
+        childWindows.remove(contentWindow);
+    }
     public void closeAllChildWindows() {
         childWindows.forEach(FileContentWindow::close);
     }
