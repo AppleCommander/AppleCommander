@@ -20,7 +20,9 @@
 package org.applecommander.generator;
 
 import com.google.common.base.Strings;
-import org.applecommander.converter.WordProcessorConverter.*;
+import org.applecommander.converter.WordProcessorConverter.Control;
+import org.applecommander.converter.WordProcessorConverter.DocumentSection;
+import org.applecommander.converter.WordProcessorConverter.EventHandler;
 import org.applecommander.resource.FontFamily;
 
 import java.io.PrintWriter;
@@ -126,7 +128,7 @@ public class WordProcessorHTMLGenerator implements EventHandler {
         private Control alignment = Control.ALIGN_LEFT;
 
         public StyleTracker(int fontAdjustment) {
-            this.fontSize = 0;
+            this.fontSize = 12;
             this.fontAdjustment = fontAdjustment;
         }
 
