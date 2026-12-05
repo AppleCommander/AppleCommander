@@ -165,7 +165,9 @@ public class GutenbergFileEntry implements FileEntry {
 		while (track < 128) {
 			byte[] sectorData = disk.readSector(track, sector);
 			track = AppleUtil.getUnsignedByte(sectorData[0x04]);
+			if (track == 0x40) track = 0;
 			sector = AppleUtil.getUnsignedByte(sectorData[0x05]);
+			if (sector == 0x40) sector = 0;
 			sectors++;
 		}
 		return sectors;
@@ -239,7 +241,9 @@ public class GutenbergFileEntry implements FileEntry {
 	 * Get the track of first track/sector list sector.
 	 */
 	public int getTrack() {
-		return AppleUtil.getUnsignedByte(readFileEntry()[0x0c]);
+		int track = AppleUtil.getUnsignedByte(readFileEntry()[0x0c]);
+		if (track == 0x40) track = 0;
+		return track;
 	}
 
 	/**
@@ -247,6 +251,7 @@ public class GutenbergFileEntry implements FileEntry {
 	 */
 	public void setTrack(int track) {
 		byte[] data = readFileEntry();
+		if (track == 0) track = 0x40;
 		data[0x0c] = (byte) track;
 		writeFileEntry(data);
 	}
@@ -255,7 +260,9 @@ public class GutenbergFileEntry implements FileEntry {
 	 * Get the sector of first track/sector list sector.
 	 */
 	public int getSector() {
-		return AppleUtil.getUnsignedByte(readFileEntry()[0x0d]);
+		int sector = AppleUtil.getUnsignedByte(readFileEntry()[0x0d]);
+		if (sector == 0x40) sector = 0;
+		return sector;
 	}
 	
 	/**
@@ -263,6 +270,7 @@ public class GutenbergFileEntry implements FileEntry {
 	 */
 	public void setSector(int sector) {
 		byte[] data = readFileEntry();
+		if (sector == 0x40) sector = 0;
 		data[0x0d] = (byte) sector;
 		writeFileEntry(data);
 	}

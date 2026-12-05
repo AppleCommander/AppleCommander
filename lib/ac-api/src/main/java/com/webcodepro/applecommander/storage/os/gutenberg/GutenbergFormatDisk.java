@@ -165,7 +165,9 @@ public class GutenbergFormatDisk extends FormattedDisk {
 				offset+= GutenbergFileEntry.FILE_DESCRIPTIVE_ENTRY_LENGTH;
 			}
 			track = AppleUtil.getUnsignedByte(catalogSector[4]); // Pull in the next catalog sector
+			if (track == 0x40) track = 0;
 			sector = AppleUtil.getUnsignedByte(catalogSector[5]);
+			if (sector == 0x40) sector = 0;
 		}
 		return list;
 	}
@@ -428,12 +430,16 @@ public class GutenbergFormatDisk extends FormattedDisk {
 			return fileData;
 		}
 		int track = wpEntry.getTrack();
+		if (track == 0x40) track = 0;
 		int sector = wpEntry.getSector();
+		if (sector == 0x40) sector = 0;
 		int offset = 0;
 		while (track < 128) {
 			byte[] sectorData = readSector(track,sector);
 			track = AppleUtil.getUnsignedByte(sectorData[0x04]);
+			if (track == 0x40) track = 0;
 			sector = AppleUtil.getUnsignedByte(sectorData[0x05]);
+			if (sector == 0x40) sector = 0;
 			System.arraycopy(sectorData, 6, fileData, offset, sectorData.length-6);
 			offset+= sectorData.length-6;
 		}
