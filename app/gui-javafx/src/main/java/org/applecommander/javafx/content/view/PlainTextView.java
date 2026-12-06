@@ -20,6 +20,8 @@
 package org.applecommander.javafx.content.view;
 
 import javafx.scene.Node;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -41,6 +43,12 @@ public abstract class PlainTextView implements FileContentView {
         this.codeArea.setWrapText(true);
         this.scrollPane = new VirtualizedScrollPane<>(codeArea);
         this.scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+        MenuItem copySelection = new MenuItem("Copy selection");
+        copySelection.setOnAction(_ -> this.codeArea.copy());
+        ContextMenu contextMenu = new ContextMenu();
+        contextMenu.getItems().add(copySelection);
+        this.codeArea.setContextMenu(contextMenu);
 
         parent.fontSizeProperty().addListener((_, _, newValue) -> {
             final String style = String.format("-fx-font: %1.0f monospace;", parent.fontSizeProperty().getValue());
