@@ -159,7 +159,7 @@ public class GutenbergFileEntry implements FileEntry, GutenbergConstants {
         return switch (getType()) {
             case "P" -> ContentType.BINARY_65C02;
             case "M" -> ContentType.BINARY;
-            case "L", " " -> ContentType.HIGH_ASCII;
+            case "L", " " -> ContentType.GUTENBERG_DOCUMENT;
             default -> ContentType.UNKNOWN;
         };
     }

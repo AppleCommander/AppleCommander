@@ -66,7 +66,9 @@ public enum ContentType {
     /// Teach Document file ($50/$5445 GWP).
     TEACH_DOCUMENT(Subtype.WORD_PROCESSOR),
     /// WordPerfect word processing file ($A0/$0000 WP).
-    WORDPERFECT_DOCUMENT(Subtype.WORD_PROCESSOR);
+    WORDPERFECT_DOCUMENT(Subtype.WORD_PROCESSOR),
+    /// Gutenberg word processing file.
+    GUTENBERG_DOCUMENT(Subtype.WORD_PROCESSOR);
 
     public final Subtype subtype;
 
