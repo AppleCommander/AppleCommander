@@ -20,6 +20,7 @@ Image type is generally listed alphabetically. However, if they can be combined,
 | $02 | PCD | --- | Pascal code |
 | $03 | PTX | --- | Pascal text |
 | $04 | TXT | --- | ASCII text [Random-access record-length] |
+| $04 | TXT | $1080 | GSummer MD5 |
 | $06 | BIN | --- | Binary [Load address in bank 0] |
 | $09 | BA3 | --- | Apple /// BASIC program |
 | $0C | SOS | --- | Apple /// SOS System |
@@ -31,6 +32,22 @@ Image type is generally listed alphabetically. However, if they can be combined,
 | $6F | HDV | --- | PC Transporter volume |
 | $A0 | WP | --- | WordPerfect document [WordPerfect] |
 | $B0 | SRC | --- | Apple IIgs source code [APW Language type] |
+| $B0 | SRC | $0001 | APW Text file |
+| $B0 | SRC | $0003 | APW 65816 Assembly source code |
+| $B0 | SRC | $0005 | ORCA/Pascal source code |
+| $B0 | SRC | $0006 | APW command file |
+| $B0 | SRC | $0008 | ORCA/C source code |
+| $B0 | SRC | $0009 | APW Linker command file |
+| $B0 | SRC | $000A | APW C source code |
+| $B0 | SRC | $000C | ORCA/Desktop command file |
+| $B0 | SRC | $0015 | APW Rez source file |
+| $B0 | SRC | $0017 | Installer script [Application-Specific] |
+| $B0 | SRC | $001E | TML Pascal source code |
+| $B0 | SRC | $0116 | ORCA/Disassembler script [Application Specific] |
+| $B0 | SRC | $0503 | SDE Assembler source code [Application Specific] |
+| $B0 | SRC | $0506 | SDE command script [Application Specific] |
+| $B0 | SRC | $0601 | Nifty List data [Application-Specific] |
+| $B0 | SRC | $0719 | PostScript file [Application-Specific] |
 | $E0 | LBR | $0005 | DiskCopy disk image [Application-Specific] |
 | $E0 | LBR | $0100 | Apple 5.25 disk image |
 | $E0 | LBR | $0101 | Profile 5MB disk image |
@@ -50,7 +67,6 @@ Image type is generally listed alphabetically. However, if they can be combined,
 | Code | Abbr. | Aux. Type | Description |
 | :---: | :---:  | :---: | :--- |
 | $00 | NON | --- | Unknown |
-| $04 | TXT | $1080 | GSummer MD5 |
 | $05 | PDA | --- | Pascal data |
 | $07 | FNT | --- | Apple /// Font |
 | $08 | FOT | --- | Apple II or /// Graphics |
@@ -313,22 +329,6 @@ Image type is generally listed alphabetically. However, if they can be combined,
 | $AC | TDF | --- | Apple IIgs BASIC TDF |
 | $AD | BDF | --- | Apple IIgs BASIC data |
 | $AF | $AF | --- | Apple IIgs interpreted code |
-| $B0 | SRC | $0001 | APW Text file |
-| $B0 | SRC | $0003 | APW 65816 Assembly source code |
-| $B0 | SRC | $0005 | ORCA/Pascal source code |
-| $B0 | SRC | $0006 | APW command file |
-| $B0 | SRC | $0008 | ORCA/C source code |
-| $B0 | SRC | $0009 | APW Linker command file |
-| $B0 | SRC | $000A | APW C source code |
-| $B0 | SRC | $000C | ORCA/Desktop command file |
-| $B0 | SRC | $0015 | APW Rez source file |
-| $B0 | SRC | $0017 | Installer script [Application-Specific] |
-| $B0 | SRC | $001E | TML Pascal source code |
-| $B0 | SRC | $0116 | ORCA/Disassembler script [Application Specific] |
-| $B0 | SRC | $0503 | SDE Assembler source code [Application Specific] |
-| $B0 | SRC | $0506 | SDE command script [Application Specific] |
-| $B0 | SRC | $0601 | Nifty List data [Application-Specific] |
-| $B0 | SRC | $0719 | PostScript file [Application-Specific] |
 | $B1 | OBJ | --- | Apple IIgs object code |
 | $B2 | LIB | --- | Apple IIgs Library file |
 | $B3 | S16 | --- | GS/OS application |

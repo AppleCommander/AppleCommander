@@ -16,5 +16,6 @@ esac
 cat lib/ac-api/src/main/resources/file-type-magic.json |
   jq -r --arg completed $completed '.[] | . as $parent
              | { contentType: .contentType }, .auxTypes[]
-             | select(($completed == "0" and .contentType == null) or ($completed == "1" and .contentType != null))
+             | select(($completed == "0" and .contentType == null and $parent.contentType == null)
+                   or ($completed == "1" and (.contentType != null or $parent.contentType != null)))
              | "| \($parent.code) | \(.abbreviation // $parent.abbreviation // $parent.code) | \(.code // "---") | \(.description // $parent.description) |"'
