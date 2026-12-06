@@ -281,7 +281,7 @@ public class USDOSFileEntry implements WritableFileEntry, USDOSConstants {
             .creation(getDate())
             .name(getName());
         switch (getExtension()) {
-            case "BAS" -> builder.BAS();
+            case "BAS" -> builder.BAS(getAddress());
             case "TXT", "BAT", "HLP" -> builder.TXT();
             default -> builder.BIN(getAddress());
         }

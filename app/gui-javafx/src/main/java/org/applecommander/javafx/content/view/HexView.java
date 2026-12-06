@@ -24,7 +24,7 @@ import org.applecommander.filestore.FileEntry;
 import org.applecommander.javafx.content.FileContentWindow;
 
 /// Provides a simplistic hex viewer of the file contents.
-public class HexView extends BaseTextView {
+public class HexView extends PlainTextView {
     private final String buttonTitle;
 
     public HexView(FileContentWindow parent, boolean showDataFork) {

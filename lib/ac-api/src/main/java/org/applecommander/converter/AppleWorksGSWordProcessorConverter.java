@@ -42,46 +42,54 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         final DataBuffer globals = data.readBuffer(386);
         final int startPage = globals.getUnsignedShort(52);
         handler.control(Control.SET_PAGE_NUMBER, startPage);
+        // Each of the 3 sections are structured the same and handled identically.
+        // We capture the body to allow the header and footer to be defined before the
+        // document gets rendered.
+        WordProcessorCapture captureHandler = new WordProcessorCapture();
+        processSection(captureHandler, DocumentSection.BODY);
+        processSection(handler, DocumentSection.HEADER);
+        processSection(handler, DocumentSection.FOOTER);
+        captureHandler.replay(handler, false);
+    }
+
+    public void processSection(EventHandler handler, DocumentSection section) {
         // Maintain current state in an effort to reduce the control messages.
         Control currentJustification = Control.ALIGN_LEFT;
         Control currentSpacing = Control.SPACING_SINGLE;
-        // Each of the 3 sections are structured the same and handled identically.
-        // The names have been slightly altered to be more generic.
-        for (DocumentSection section : List.of(DocumentSection.BODY, DocumentSection.HEADER, DocumentSection.FOOTER)) {
-            handler.section(section);
-            final int count = data.readUnsignedShort();
-            // Save Arrays
-            List<SaveArray> saveArrays = readSaveArrays(section, data, count);
-            final int maxRulerNum = saveArrays.stream()
-                    .filter(sa -> sa.attributes() == 0)
-                    .mapToInt(SaveArray::rulerNum)
-                    .max().orElseThrow() + 1;
-            // Rulers
-            List<Ruler> rulers = readRulers(section, data, maxRulerNum);
-            // Text Blocks
-            int currentTextBlock = -1;
-            DataBuffer textBlock = null;
-            for (SaveArray sa : saveArrays) {
-                if (textBlock == null || sa.textBlock() != currentTextBlock) {
-                    textBlock = readTextBlock(section, data);
-                    currentTextBlock = sa.textBlock();
+
+        handler.section(section);
+        final int count = data.readUnsignedShort();
+        // Save Arrays
+        List<SaveArray> saveArrays = readSaveArrays(section, data, count);
+        final int maxRulerNum = saveArrays.stream()
+                .filter(sa -> sa.attributes() == 0)
+                .mapToInt(SaveArray::rulerNum)
+                .max().orElseThrow() + 1;
+        // Rulers
+        List<Ruler> rulers = readRulers(section, data, maxRulerNum);
+        // Text Blocks
+        int currentTextBlock = -1;
+        DataBuffer textBlock = null;
+        for (SaveArray sa : saveArrays) {
+            if (textBlock == null || sa.textBlock() != currentTextBlock) {
+                textBlock = readTextBlock(section, data);
+                currentTextBlock = sa.textBlock();
+            }
+            if (sa.attributes() == 0) {
+                Ruler ruler = rulers.get(sa.rulerNum());
+                if (ruler.getJustification() != currentJustification) {
+                    currentJustification = ruler.getJustification();
+                    handler.control(currentJustification);
                 }
-                if (sa.attributes() == 0) {
-                    Ruler ruler = rulers.get(sa.rulerNum());
-                    if (ruler.getJustification() != currentJustification) {
-                        currentJustification = ruler.getJustification();
-                        handler.control(currentJustification);
-                    }
-                    if (ruler.getSpacing() != currentSpacing) {
-                        currentSpacing = ruler.getSpacing();
-                        handler.control(currentSpacing);
-                    }
+                if (ruler.getSpacing() != currentSpacing) {
+                    currentSpacing = ruler.getSpacing();
+                    handler.control(currentSpacing);
                 }
-                textBlock.position(sa.offset());
-                processTextBlock(handler, textBlock);
-                if (sa.attributes() == 1) {
-                    handler.control(Control.PAGE_BREAK);
-                }
+            }
+            textBlock.position(sa.offset());
+            processTextBlock(handler, textBlock);
+            if (sa.attributes() == 1) {
+                handler.control(Control.PAGE_BREAK);
             }
         }
     }

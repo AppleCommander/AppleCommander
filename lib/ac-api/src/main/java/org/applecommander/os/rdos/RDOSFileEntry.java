@@ -167,7 +167,7 @@ public class RDOSFileEntry implements WritableFileEntry, RDOSConstants {
                 .unlocked()
                 .size(getSize());
         switch (getType()) {
-            case "A" -> builder.BAS();
+            case "A" -> builder.BAS(getAddress());
             case "B" -> builder.BIN(getAddress());
             case "T" -> builder.TXT();
         }

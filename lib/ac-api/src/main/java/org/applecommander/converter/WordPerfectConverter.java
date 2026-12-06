@@ -156,8 +156,10 @@ public class WordPerfectConverter implements WordProcessorConverter {
             if (ch < 0x20) {
                 switch (ch) {
                     case 0x09 -> sb.append("\t");
-                    case 0x0a, 0x0d -> sb.append("\n");
-                    case 0x0b, 0x0c -> {
+                    // Skipping the "soft" new line
+                    case 0x0a -> sb.append("\n");
+                    // Skipping the "soft" new page
+                    case 0x0c -> {
                         flush(handler, sb);
                         handler.control(Control.PAGE_BREAK);
                     }

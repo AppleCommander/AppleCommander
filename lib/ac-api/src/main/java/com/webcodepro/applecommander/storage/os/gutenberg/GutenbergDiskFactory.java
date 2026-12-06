@@ -73,7 +73,7 @@ public class GutenbergDiskFactory implements DiskFactory {
                 int firstTrack = data.getUnsignedByte(i+0xc);
                 int firstSector = data.getUnsignedByte(i+0xd);  // if == 0x40, file is deleted
                 good = isHighAscii(data, i, 12)
-                    && firstTrack < tracksPerDisk
+                    && (firstTrack < tracksPerDisk || firstTrack == 0x40)
                     && (firstSector < sectorsPerTrack || firstSector == 0x40)
                     && isHighAscii(data, i+0xe, 1);
                 if (!good) return false;

@@ -265,7 +265,7 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
                 case DosFileEntry dos -> {
                     switch (dos.getFiletype()) {
                         case "B" -> builder.BIN(dos.getAddress());
-                        case "A" -> builder.BAS().auxType(0x0801);
+                        case "A" -> builder.BAS(0x0801);
                         case "I" -> builder.INT().auxType(0x0c00);
                         case "T" -> builder.TXT();
                         case "R" -> builder.REL();
@@ -292,7 +292,7 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
                 case RdosFileEntry rdos -> {
                     switch (rdos.getFiletype()) {
                         case "S" -> builder.BIN(0x0000);
-                        case "A" -> builder.BAS();
+                        case "A" -> builder.BAS(rdos.getAddress());
                         case "B" -> builder.BIN(rdos.getAddress());
                         case "T" -> builder.TXT();
                     }

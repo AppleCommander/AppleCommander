@@ -35,6 +35,8 @@ public class WordProcessorHTMLGenerator implements EventHandler {
     private final PrintWriter pw = new PrintWriter(sw);
     private final StyleTracker styleTracker;
     private DocumentSection currentSection = DocumentSection.BODY;
+    private boolean inDiv;
+    private boolean inSpan;
 
     public WordProcessorHTMLGenerator(int fontAdjustment) {
         this.styleTracker = new StyleTracker(fontAdjustment);
@@ -42,6 +44,7 @@ public class WordProcessorHTMLGenerator implements EventHandler {
     }
 
     public String get() {
+        endDiv();
         pw.printf("""
                 </body>
                 </html>""");
@@ -50,11 +53,46 @@ public class WordProcessorHTMLGenerator implements EventHandler {
         return sw.toString();
     }
     public void reset() {
+        inDiv = false;
+        inSpan = false;
         sw.getBuffer().setLength(0);
         pw.printf("""
+                <!DOCTYPE html>
                 <html>
                 <body>
                 """);
+    }
+
+    public void beginDiv() {
+        endDiv();
+        pw.printf("<div style='%s'>\n", styleTracker.getDivStyle());
+        inDiv = true;
+    }
+
+    public void endDiv() {
+        if (inSpan) {
+            endSpan();
+        }
+        if (inDiv) {
+            pw.printf("  <br/>\n");
+            pw.printf("</div>\n");
+            inDiv = false;
+        }
+    }
+
+    public void beginSpan() {
+        if (!inSpan) {
+            if (!inDiv) beginDiv();
+            pw.printf("  <span style='%s'>", styleTracker.getSpanStyle());
+            inSpan = true;
+        }
+    }
+
+    public void endSpan() {
+        if (inSpan) {
+            pw.printf("</span>\n");
+            inSpan = false;
+        }
     }
 
     /// Add a text string into the resulting document.
@@ -63,17 +101,17 @@ public class WordProcessorHTMLGenerator implements EventHandler {
         if (currentSection != DocumentSection.BODY) {
             return;
         }
-        pw.printf("<span style='%s'>", styleTracker.getHtmlStyle());
         for (char ch : text.toCharArray()) {
+            beginSpan();
             switch (ch) {
-                case '\n' -> pw.println("\n<br/>\n");
+                case '\n' -> endDiv();
                 case '<' -> pw.print("&lt;");
                 case '>' -> pw.print("&gt;");
                 case '&' -> pw.print("&amp;");
                 default -> pw.print(ch);
             }
         }
-        pw.printf("</span>");
+        endSpan();
     }
 
     /// Handler a control element. Note that some elements _can_ have parameters, but
@@ -164,7 +202,7 @@ public class WordProcessorHTMLGenerator implements EventHandler {
             this.subscript = subscript;
         }
 
-        public String getHtmlStyle() {
+        public String getSpanStyle() {
             StringBuilder sb = new StringBuilder();
             sb.append("font: ");
             if (italic) {
@@ -185,6 +223,10 @@ public class WordProcessorHTMLGenerator implements EventHandler {
             if (underline) {
                 sb.append("text-decoration: underline; ");
             }
+            return sb.toString();
+        }
+        public String getDivStyle() {
+            StringBuilder sb = new StringBuilder();
             sb.append("text-align: ");
             sb.append(switch (alignment) {
                 case ALIGN_CENTER -> "center";

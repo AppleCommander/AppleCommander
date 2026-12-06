@@ -29,12 +29,12 @@ import java.io.StringWriter;
 import java.util.stream.Collectors;
 
 /// Provides a simple breakdown of the contents of a ProDOS `VAR` file.
-public class VariablesView extends BaseTextView {
+public class VariablesView extends PlainTextView {
     public VariablesView(FileContentWindow parent) {
         super(parent);
 
         FileEntry fileEntry = parent.getFileEntry();
-        ConverterRepository.getVariables(fileEntry).ifPresent(this::showVariables);
+        ConverterRepository.getVariables(fileEntry).ifPresentOrElse(this::showVariables, this::setNoVariables);
     }
 
     /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
@@ -73,5 +73,10 @@ public class VariablesView extends BaseTextView {
         }
 
         setText(sw.toString());
+    }
+
+    private void setNoVariables() {
+        // This shouldn't happen, but there is an "if"...
+        setText("--- No Variables Found ---");
     }
 }
