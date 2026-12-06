@@ -2,6 +2,9 @@
 
 Image type is generally listed alphabetically. However, if they can be combined, they are.
 
+Note that the generic "binary" type is frequently supported by a default hex viewer and an optional 
+disassembly view. This should improve over time.
+
 ## Apple Archive Format
 
 * All file types are text.
@@ -503,6 +506,50 @@ Image type is generally listed alphabetically. However, if they can be combined,
 | $3D | $3D | --- | Reserved |
 | $3E | $3E | --- | Reserved |
 | $3F | $3F | --- | Reserved |
+
+## GameDOS
+
+| Type | Description |
+| :---: | :--- |
+| `A` | Applesoft |
+| `B` | Binary |
+| `T` | Text* |
+
+* Text is somewhat made-up. It was part of future plans.
+
+## Gutenberg
+
+| Type | Description |
+| :---: | :--- |
+| `P` | Program file |
+| `L`, ` ` | Word processing document |
+
+## Pascal
+
+| Type | Description |
+| :---: | :--- |
+| `CODE` | Program (not supported yet) |
+| `TEXT` | Text File |
+| `DATA` | Data |
+
+## RDOS
+
+| Type | Description |
+| :---: | :--- |
+| `A` | AppleSoft |
+| `B` | Binary |
+| `T` | Text |
+
+## US-DOS
+
+| Extension | Type | Description |
+| :--- | :--- | :--- |
+| `BAS` | BASIC | Applesoft |
+| `BAT` | Text | Batch file |
+| `BIN` | Binary | Generic binary file |
+| `COM` | Program | Program file |
+| `HLP` | Text | Help file |
+| `TXT` | Text | Text file |
 
 ## Zip Archive
 
