@@ -119,8 +119,8 @@ public record ProdosAttributes(String name, int access, int fileType, int auxTyp
         public Builder INT() {
             return fileType(INT);
         }
-        public Builder BAS() {
-            return fileType(BAS);
+        public Builder BAS(int address) {
+            return fileType(BAS).auxType(address);
         }
         public Builder REL() {
             return fileType(REL);

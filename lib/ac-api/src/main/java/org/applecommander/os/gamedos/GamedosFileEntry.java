@@ -161,7 +161,7 @@ public class GamedosFileEntry implements WritableFileEntry, GamedosConstants {
                 .unlocked()
                 .size(getSize());
         switch (getFiletype()) {
-            case "A" -> builder.BAS();
+            case "A" -> builder.BAS(getMeta());
             case "B" -> builder.BIN(getMeta());
             case "T" -> builder.TXT();
             case "S" -> builder.BIN(0x0600);

@@ -429,7 +429,7 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
                             Parser parser = new Parser(tokens);
                             Program program = parser.parse();
                             data = Visitors.byteVisitor(config).dump(program);
-                            builder.BAS().auxType(config.startAddress).name(alternateName).dataFork(data);
+                            builder.BAS(config.startAddress).name(alternateName).dataFork(data);
                         }
                         else if (file.getName().endsWith(".txt")) {
                             builder.TXT().name(alternateName);
