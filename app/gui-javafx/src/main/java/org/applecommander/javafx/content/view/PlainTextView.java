@@ -20,28 +20,43 @@
 package org.applecommander.javafx.content.view;
 
 import javafx.scene.Node;
-import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
-import javafx.scene.text.Font;
 import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.CodeArea;
 
-/// Provides a simple text viewer.  To show text in the view, use the `setText(String)` method.
-public abstract class BaseTextView implements FileContentView {
+public abstract class PlainTextView implements FileContentView {
     protected final FileContentWindow parent;
-    private final ScrollPane scrollPane;
-    private final Label label;
+    private final VirtualizedScrollPane<CodeArea> scrollPane;
+    private final CodeArea codeArea;
 
-    public BaseTextView(FileContentWindow parent) {
+    public PlainTextView(FileContentWindow parent) {
         this.parent = parent;
-        this.label = new Label();
-        this.scrollPane = new ScrollPane(label);
-        this.parent.fontSizeProperty().addListener((_, _, newValue) -> {
-            label.setFont(Font.font("monospaced", newValue.doubleValue()));
+        this.codeArea = new CodeArea();
+        this.codeArea.autosize();
+        this.codeArea.setEditable(false);
+        this.codeArea.setWrapText(true);
+        this.scrollPane = new VirtualizedScrollPane<>(codeArea);
+        this.scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+        parent.fontSizeProperty().addListener((_, _, newValue) -> {
+            final String style = String.format("-fx-font: %1.0f monospace;", parent.fontSizeProperty().getValue());
+            this.codeArea.setStyle(style);
         });
-        label.setFont(Font.font("monospaced", parent.fontSizeProperty().getValue()));
+    }
+
+    /// Replace the entirety of the viewer with this text.
+    public void setText(String text) {
+        this.codeArea.clear();
+        this.codeArea.appendText(text);
+    }
+
+    /// Enable text wrapping.
+    public void setWrapText(boolean wordWrap) {
+        this.codeArea.setWrapText(wordWrap);
     }
 
     /// Return the primary graphical `Node` representing the contents.
@@ -55,17 +70,7 @@ public abstract class BaseTextView implements FileContentView {
     public void copy() {
         Clipboard clipboard = Clipboard.getSystemClipboard();
         ClipboardContent content = new ClipboardContent();
-        content.putString(getText());
+        content.putString(codeArea.getText());
         clipboard.setContent(content);
-    }
-
-    /// Set the text to be displayed.
-    public void setText(String text) {
-        this.label.setText(text);
-    }
-
-    /// Get the text being displayed.
-    public String getText() {
-        return this.label.getText();
     }
 }

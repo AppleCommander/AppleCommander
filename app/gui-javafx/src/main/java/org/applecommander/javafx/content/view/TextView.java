@@ -30,35 +30,24 @@ import org.applecommander.javafx.content.FileContentWindow;
 import java.util.Optional;
 
 /// Provides a simple viewer for text file types. It uses the given `TextConverter`.
-public class TextView extends FormattedTextView {
-    private final FileEntry fileEntry;
-    private final TextConverter textConverter;
+public class TextView extends PlainTextView {
     private final ToggleButton textWrapButton;
 
     public TextView(FileContentWindow parent) {
-        FileEntry fileEntry = parent.getFileEntry();
-        this.fileEntry = fileEntry;
-        this.textConverter = ConverterRepository.getTextConverter(fileEntry.getContentType()).orElseThrow();
         super(parent);
-        this.textArea.setWrapText(false);
         this.textWrapButton = FxUtils.createOnOffButton("text-wrap-off.png", "text-wrap-on.png", "Wrap", e -> {
             toggleTextWrap();
         });
-        refresh();
-    }
 
-    /// Refresh the contents of the text area.
-    @Override
-    public void refresh() {
-        final String style = String.format("-fx-font: %f monospace;", parent.fontSizeProperty().getValue());
-        this.textArea.clear();
-        this.textArea.appendText(textConverter.read(fileEntry));
-        this.textArea.setStyle(0, this.textArea.getLength(), style);
+        FileEntry fileEntry = parent.getFileEntry();
+        TextConverter textConverter = ConverterRepository.getTextConverter(fileEntry.getContentType()).orElseThrow();
+        setWrapText(true);
+        setText(textConverter.read(fileEntry));
     }
 
     /// Toggle the text wrap on and off.
     public void toggleTextWrap() {
-        this.textArea.setWrapText(this.textWrapButton.isSelected());
+        setWrapText(this.textWrapButton.isSelected());
     }
 
     /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
