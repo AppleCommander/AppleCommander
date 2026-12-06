@@ -190,9 +190,6 @@ public abstract class NavigableTextView implements FileContentView {
 
     /// Update the highlighted link ranges.
     public void recalculateHighlightedRanges() {
-        if (this.highlightedRanges.isEmpty()) {
-            return;
-        }
         // Force any updates to be applied before calculating the highlights.
         if (this.textFlow.getScene() != null) {
             Parent root = this.textFlow.getScene().getRoot();
