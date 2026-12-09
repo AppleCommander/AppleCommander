@@ -95,8 +95,7 @@ public class ScanCommand extends ReusableCommandOptions {
         if (priorReportPath != null) {
             compare(visitor);
         }
-
-        if (directories != null) {
+        else if (directories != null) {
             for (Path dir : directories) {
                 Files.walkFileTree(dir, visitor);
             }
@@ -104,6 +103,10 @@ public class ScanCommand extends ReusableCommandOptions {
                 showReportData(visitor.reportSummary);
                 System.out.printf("Scanned %d disk images.\n", visitor.getCounter());
             }
+        }
+        else {
+            System.err.println("Please specify at least one directory or a report for comparison.");
+            return 1;
         }
         return 0;
     }
