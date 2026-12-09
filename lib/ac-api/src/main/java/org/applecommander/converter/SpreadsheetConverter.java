@@ -7,6 +7,9 @@ public interface SpreadsheetConverter {
 
     /// The event handler is the callback mechanism for rendering the spreadsheet.
     interface EventHandler {
+        /// Indicates the name (and version, if applicable) of the source application.
+        void name(String name);
+
         /// Set the current row number. If the row exists, the cells will be added. If the row does not exist,
         /// this is a new row.  If there is a large gap in rows, all those blank rows should be created.
         void setRowNumber(int rowNumber);

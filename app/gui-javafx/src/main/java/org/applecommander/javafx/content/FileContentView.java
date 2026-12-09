@@ -44,6 +44,11 @@ public interface FileContentView {
     /// Perform a copy of the contents to the clipboard.
     void copy();
 
+    /// Additional text for the status bar.
+    default String getStatusText() {
+        return "";
+    }
+
     /// Toggle button configuration.
     /// @param text The text to be displayed below the image in the button.
     /// @param imageName The name of the image to be displayed.

@@ -28,6 +28,7 @@ public class BaseSpreadsheetView implements FileContentView {
     private final TableView<RowData> tableView;
     private final ToolBar toolBar;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
+    private final String versionInformation;
 
     public BaseSpreadsheetView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
@@ -42,13 +43,16 @@ public class BaseSpreadsheetView implements FileContentView {
                 "Fns", _ -> this.tableView.refresh());
         this.toolBar = new ToolBar(showFormulasButton);
 
+        String versionInformation = "";
         try {
             SpreadsheetEventHandler handler = new SpreadsheetEventHandler(showFormulasButton.selectedProperty());
             converter.convert(handler);
             data.setAll(handler.getRowData());
+            versionInformation = handler.getName();
         } catch (Throwable t) {
             FxUtils.showErrorDialog("Error converting spreadsheet", t);
         }
+        this.versionInformation = versionInformation;
 
         TableColumn<RowData, String> rowNumbers = new TableColumn<>("");
         rowNumbers.setSortable(false);
@@ -141,6 +145,12 @@ public class BaseSpreadsheetView implements FileContentView {
 
     }
 
+    /// Additional text for the status bar.
+    @Override
+    public String getStatusText() {
+        return this.versionInformation;
+    }
+
     public String toColumnHeader(int column) {
         int pos1 = column / 26;
         int pos2 = column % 26;
@@ -210,13 +220,24 @@ public class BaseSpreadsheetView implements FileContentView {
         private final List<RowData> rows = new ArrayList<>();
         private final BooleanProperty showFormulasProperty;
         private RowData currentRow;
+        private String name;
 
         public SpreadsheetEventHandler(BooleanProperty showFormulasProperty) {
             this.showFormulasProperty = showFormulasProperty;
         }
 
+        public String getName() {
+            return name;
+        }
+
         public List<RowData> getRowData() {
             return rows;
+        }
+
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            this.name = name;
         }
 
         /// Set the current row number. If the row exists, the cells will be added. If the row does not exist,

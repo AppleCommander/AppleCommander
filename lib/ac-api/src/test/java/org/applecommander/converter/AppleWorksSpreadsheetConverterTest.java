@@ -75,6 +75,7 @@ public class AppleWorksSpreadsheetConverterTest {
         handler.stringCell("C",  SpreadsheetConverter.Alignment.DEFAULT);
 
         test(data, handler.getRows());
+        assertEquals("AppleWorks SS", handler.getName());
     }
 
     @Test
@@ -242,6 +243,7 @@ public class AppleWorksSpreadsheetConverterTest {
         handler.stringFormulaCell("This is a Leap Year", SpreadsheetConverter.Alignment.CENTER, "@If(D11<>0,\"\",\"This is a Leap Year\")");
 
         test(data, handler.getRows());
+        assertEquals("AppleWorks SS", handler.getName());
     }
 
     public void test(final byte[] data, final List<Row> expected) {
@@ -276,11 +278,23 @@ public class AppleWorksSpreadsheetConverterTest {
     /// Capture the spreadsheet.
     public static final class SpreadsheetCaptureHandler implements SpreadsheetConverter.EventHandler {
         private final List<Row> rows = new ArrayList<>();
+        private String name;
         private Row currentRow;
+
+        /// Get the application name.
+        public String getName() {
+            return name;
+        }
 
         /// Get the resulting spreadsheet data.
         public List<Row> getRows() {
             return rows;
+        }
+
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            this.name = name;
         }
 
         /// Set the current row number. If the row exists, the cells will be added. If the row does not exist,

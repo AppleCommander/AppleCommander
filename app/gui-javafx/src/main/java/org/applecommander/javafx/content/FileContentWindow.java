@@ -200,7 +200,14 @@ public class FileContentWindow {
     }
 
     private void updateStatusBar() {
-        // More TBD
-        statusBar.setText(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
+
+        String additionalText = currentView.getStatusText();
+        if (additionalText != null && !additionalText.isEmpty()) {
+            sb.append(" :: ");
+            sb.append(additionalText);
+        }
+        statusBar.setText(sb.toString());
     }
 }
