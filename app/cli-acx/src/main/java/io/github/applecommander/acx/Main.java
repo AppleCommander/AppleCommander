@@ -50,6 +50,7 @@ import java.util.logging.Logger;
     		DiskMapCommand.class,
     		DumpCommand.class,
             ExportCommand.class,
+            FileTypeDescriptorCommand.class,
             FindDuplicateFilesCommand.class,
             HelpCommand.class,
             ImportCommand.class,

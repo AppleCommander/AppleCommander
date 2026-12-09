@@ -23,6 +23,7 @@ import org.applecommander.filestore.FileEntry;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class FileTypeDescriptorConverter {
@@ -58,5 +59,12 @@ public class FileTypeDescriptorConverter {
         return list;
     }
 
-    public record FileTypeDescriptor(int fileType, int auxType, int flags, String description) {}
+    /// An entry of the File Type Descriptor (FTD) file.
+    public record FileTypeDescriptor(int fileType, int auxType, int flags, String description) {
+        /// Default sort order of fileType, auxType, description, and then flags.
+        public static final Comparator<FileTypeDescriptor> COMPARATOR = Comparator.comparing(FileTypeDescriptor::fileType)
+                .thenComparing(FileTypeDescriptor::auxType)
+                .thenComparing(FileTypeDescriptor::description)
+                .thenComparing(FileTypeDescriptor::flags);
+    }
 }
