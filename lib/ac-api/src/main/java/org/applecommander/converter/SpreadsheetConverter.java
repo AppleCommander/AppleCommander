@@ -1,5 +1,8 @@
 package org.applecommander.converter;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+
 /// A generic spreadsheet converter.
 public interface SpreadsheetConverter {
     /// Convert the document using the given event handler callback.
@@ -20,14 +23,20 @@ public interface SpreadsheetConverter {
         /// Add a cell with a number constant. `fmt` is the format string determined by the converter.
         void numberCell(String fmt, double value);
 
-        /// Add a cell with a string function and its current value.
-        void stringFormulaCell(String string, Alignment alignment, String expression);
-
         /// Add a cell with a number function and its current value.
         void numberFormulaCell(String fmt, double value, String expression);
 
         /// Add a cell with a string value.
         void stringCell(String string, Alignment alignment);
+
+        /// Add a cell with a string function and its current value.
+        void stringFormulaCell(String string, Alignment alignment, String expression);
+
+        /// Add a cell with a date value.
+        void dateCell(DateTimeFormatter formatter, LocalDate date);
+
+        /// Add a cell with a date function and its current value.
+        void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression);
     }
 
     /// Cell alignment values.

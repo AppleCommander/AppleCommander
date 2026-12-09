@@ -16,6 +16,8 @@ import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -266,6 +268,18 @@ public class BaseSpreadsheetView implements FileContentView {
         @Override
         public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
             currentRow.add(new CellData(showFormulasProperty, alignment, string, expression));
+        }
+
+        /// Add a cell with a date value.
+        @Override
+        public void dateCell(DateTimeFormatter formatter, LocalDate date) {
+            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date)));
+        }
+
+        /// Add a cell with a date function and its current value.
+        @Override
+        public void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression) {
+            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date), expression));
         }
 
         /// Add a cell with a number function and its current value.

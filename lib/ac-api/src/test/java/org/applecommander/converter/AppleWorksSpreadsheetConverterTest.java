@@ -4,6 +4,8 @@ import org.applecommander.util.DataBuffer;
 import org.applecommander.util.HexDumpUtil;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -274,6 +276,10 @@ public class AppleWorksSpreadsheetConverterTest {
     public record StringCell(String string, SpreadsheetConverter.Alignment alignment) implements Cell {}
     /// Represents a string formula cell.
     public record StringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) implements Cell {}
+    /// Represents a date cell.
+    public record DateCell(DateTimeFormatter formatter, LocalDate date) implements Cell {}
+    /// Represents a date formula cell.
+    public record DateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression) implements Cell {}
 
     /// Capture the spreadsheet.
     public static final class SpreadsheetCaptureHandler implements SpreadsheetConverter.EventHandler {
@@ -330,6 +336,18 @@ public class AppleWorksSpreadsheetConverterTest {
         @Override
         public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
             this.currentRow.cells.add(new StringFormulaCell(string, alignment, expression));
+        }
+
+        /// Add a cell with a date value.
+        @Override
+        public void dateCell(DateTimeFormatter formatter, LocalDate date) {
+            this.currentRow.cells.add(new DateCell(formatter, date));
+        }
+
+        /// Add a cell with a date function and its current value.
+        @Override
+        public void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression) {
+            this.currentRow.cells.add(new DateFormulaCell(formatter, date, expression));
         }
 
         /// Add a cell with a number function and its current value.

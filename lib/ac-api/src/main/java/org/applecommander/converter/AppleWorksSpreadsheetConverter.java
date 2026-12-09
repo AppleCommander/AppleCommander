@@ -4,6 +4,8 @@ import org.applecommander.filestore.FileEntry;
 import org.applecommander.util.DataBuffer;
 
 import java.text.DecimalFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 /// Converts an AppleWorks Spreadsheet (AWS) document to a spreadsheet event stream.
 public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
@@ -88,14 +90,25 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
             // Value cells
             int flag2 = data.readUnsignedByte();
             int flag = flag1 << 8 | flag2;
+            boolean mayBeDate = (flag1 & 0b111) == 0x07;
             if ((flag & VALUE_CONSTANT_MASK) == VALUE_CONSTANT_CODE) {
-                convertValueConstant(handler, flag1, flag2, data);
+                if (mayBeDate) {
+                    convertDateConstant(handler, flag1, flag2, data);
+                }
+                else {
+                    convertValueConstant(handler, flag1, flag2, data);
+                }
             }
             else if ((flag & VALUE_LABEL_MASK) == VALUE_LABEL_CODE) {
                 convertValueLabel(handler, flag1, flag2, data);
             }
             else if ((flag & VALUE_FORMULA_MASK) == VALUE_FORMULA_CODE) {
-                convertValueFormula(handler, flag1, flag2, data);
+                if (mayBeDate) {
+                    convertDateFormula(handler, flag1, flag2, data);
+                }
+                else {
+                    convertValueFormula(handler, flag1, flag2, data);
+                }
             }
         }
         else {
@@ -129,6 +142,38 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         };
     }
 
+    public void convertDateConstant(EventHandler handler, int flag1, int flag2, DataBuffer data) {
+        if ((flag1 & 0b01000000) != 0) {
+            handler.emptyCell();
+            return;
+        }
+        final DateTimeFormatter fmt = toDateFormat(flag2);
+        final double value = data.readSANEDouble();
+        final LocalDate date = LocalDate.of(1904, 1, 1).plusDays((long)value);
+        handler.dateCell(fmt, date);
+    }
+
+    public static final DateTimeFormatter STANDARD_DATE_FORMAT = DateTimeFormatter.ofPattern("MMMM dd yyyy");
+    public static final DateTimeFormatter MON_DD_YYYY_FORMAT = DateTimeFormatter.ofPattern("MMM dd yyyy");
+    public static final DateTimeFormatter DD_MON_YYYY_FORMAT = DateTimeFormatter.ofPattern("dd MMM yyyy");
+    public static final DateTimeFormatter MM_DD_YYYY_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yyyy");
+    public static final DateTimeFormatter MM_DD_YY_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yy");
+    public static final DateTimeFormatter DD_MM_YY_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yy");
+    public static final DateTimeFormatter MONTH_DD_YYYY_FORMAT = DateTimeFormatter.ofPattern("MMMM dd yyyy");
+    public static final DateTimeFormatter DD_MONTH_YYYY_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy");
+    public DateTimeFormatter toDateFormat(int flag) {
+        return switch (flag & 0b111) {
+            case 1 -> MON_DD_YYYY_FORMAT;
+            case 2 -> DD_MON_YYYY_FORMAT;
+            case 3 -> MM_DD_YYYY_FORMAT;
+            case 4 -> MM_DD_YY_FORMAT;
+            case 5 -> DD_MM_YY_FORMAT;
+            case 6 -> MONTH_DD_YYYY_FORMAT;
+            case 7 -> DD_MONTH_YYYY_FORMAT;
+            default -> STANDARD_DATE_FORMAT;
+        };
+    }
+
     public void convertValueLabel(EventHandler handler, int flag1, int flag2, DataBuffer data) {
         final Alignment alignment = toAlignment(flag1);
         // Ignoring @NA and @Error for now.
@@ -152,6 +197,14 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         final double value = data.readSANEDouble();
         final String expression = convertExpression(data);
         handler.numberFormulaCell(fmt, value, expression);
+    }
+
+    public void convertDateFormula(EventHandler handler, int flag1, int flag2, DataBuffer data) {
+        final DateTimeFormatter fmt = toDateFormat(flag2);
+        final double value = data.readSANEDouble();
+        final LocalDate date = LocalDate.of(1904, 1, 1).plusDays((long)value);
+        final String expression = convertExpression(data);
+        handler.dateFormulaCell(fmt, date, expression);
     }
 
     public String convertExpression(DataBuffer data) {
