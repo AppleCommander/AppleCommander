@@ -506,6 +506,7 @@ public class DataBuffer {
         this.buffer.get(s);
         return new String(s);
     }
+    /// Read a Pascal string from a fixed-size area. Advances read pointer past the buffer.
     public String readPascalString(int maxLength) {
         int startingPosition = position();
         int length = readUnsignedByte();
@@ -513,6 +514,13 @@ public class DataBuffer {
         byte[] s = new byte[length];
         this.buffer.get(s);
         this.position(startingPosition+maxLength);
+        return new String(s);
+    }
+    /// Read a Pascal string from the buffer. Advance read pointer past the string.
+    public String readPascalString() {
+        int length = readUnsignedByte();
+        byte[] s = new byte[length];
+        this.buffer.get(s);
         return new String(s);
     }
     /// Read a SANE formatted number from the buffer and return it

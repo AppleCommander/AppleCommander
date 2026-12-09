@@ -3,8 +3,12 @@ package org.applecommander.converter;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.util.DataBuffer;
 
+import java.text.DecimalFormat;
+
 /// Converts an AppleWorks Spreadsheet (AWS) document to a spreadsheet event stream.
 public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
+    /// This should max the number of decimal points to be 8 while dropping off all trailing zero digits.
+    public static final DecimalFormat NUMBER_FORMAT = new DecimalFormat("0.########");
     private final DataBuffer data;
     private int currentRow;
     private int currentColumn;
@@ -22,9 +26,9 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         currentRow = 0;
         DataBuffer header = data.readBuffer(300);
         int ssMinVersion = header.getUnsignedByte(242);
-        if (ssMinVersion == 0x30) {
+        if (ssMinVersion != 0) {
             // AW 3.0 the first two bytes are invalid
-            header.readUnsignedShort();
+            data.readUnsignedShort();
         }
         while (true) {
             int length = data.readUnsignedShort();
@@ -48,10 +52,10 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
             }
             else if (control >= 0x80) {
                 int blankCells = control - 0x80;
+                currentColumn += blankCells;
                 while (blankCells-- > 0) {
                     handler.emptyCell();
                 }
-                currentColumn += blankCells;
             }
             else {
                 DataBuffer cellData = data.readBuffer(control);
@@ -122,7 +126,7 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
     public void convertValueLabel(EventHandler handler, int flag1, int flag2, DataBuffer data) {
         final Alignment alignment = toAlignment(flag1);
         // Ignoring @NA and @Error for now.
-        final String string = data.readPascalString(255);
+        final String string = data.readPascalString();
         final String expression = convertExpression(data);
         handler.stringFormulaCell(string, alignment, expression);
     }
@@ -217,13 +221,13 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
                 case 0xfa -> "-";
                 case 0xfb -> "+";
                 case 0xfc -> "...";
-                case 0xfd -> Double.toString(data.readSANEDouble());
+                case 0xfd -> NUMBER_FORMAT.format(data.readSANEDouble());
                 case 0xfe -> {
                     int column = currentColumn + data.readSignedByte();
                     int row = currentRow + data.readSignedShort();
                     yield toCellReference(column, row);
                 }
-                case 0xff -> data.readPascalString(255);
+                case 0xff -> '"' + data.readPascalString() + '"';
                 default -> String.format("$%02x", code);
             });
         }
@@ -235,9 +239,9 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         int pos2 = column % 26;
         StringBuilder buf = new StringBuilder();
         if (pos1 > 0) {
-            buf.append((char)('@' + pos1));
+            buf.append((char)('A' + pos1));
         }
-        buf.append((char)('@' + pos2));
+        buf.append((char)('A' + pos2));
         buf.append(row);
         return buf.toString();
     }
