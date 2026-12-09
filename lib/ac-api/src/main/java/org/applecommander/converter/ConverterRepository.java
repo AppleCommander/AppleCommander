@@ -67,6 +67,14 @@ public class ConverterRepository {
         };
     }
 
+    /// Get the spreadsheet file converter.
+    public static Optional<SpreadsheetConverter> getSpreadsheet(FileEntry fileEntry) {
+        return switch(fileEntry.getContentType()) {
+            case APPLEWORKS_SPREADSHEET -> Optional.of(new AppleWorksSpreadsheetConverter(fileEntry));
+            default -> Optional.empty();
+        };
+    }
+
     /// Get the file type notes converter.
     public static Optional<FileTypeDescriptorConverter> getFileTypeDescriptor(FileEntry fileEntry) {
         if (fileEntry.getContentType() == ContentType.FILE_TYPE_DESCRIPTOR) {

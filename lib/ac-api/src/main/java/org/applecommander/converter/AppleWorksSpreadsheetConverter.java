@@ -1,0 +1,263 @@
+package org.applecommander.converter;
+
+import org.applecommander.filestore.FileEntry;
+import org.applecommander.util.DataBuffer;
+
+/// Converts an AppleWorks Spreadsheet (AWS) document to a spreadsheet event stream.
+public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
+    private final DataBuffer data;
+    private int currentRow;
+    private int currentColumn;
+
+    public AppleWorksSpreadsheetConverter(FileEntry fileEntry) {
+        this(fileEntry.getDataFork());
+    }
+    public AppleWorksSpreadsheetConverter(DataBuffer data) {
+        this.data = data;
+    }
+
+    @Override
+    public void convert(EventHandler handler) {
+        data.position(0);
+        currentRow = 0;
+        DataBuffer header = data.readBuffer(300);
+        int ssMinVersion = header.getUnsignedByte(242);
+        if (ssMinVersion == 0x30) {
+            // AW 3.0 the first two bytes are invalid
+            header.readUnsignedShort();
+        }
+        while (true) {
+            int length = data.readUnsignedShort();
+            if (length == 0xffff) {
+                break;
+            }
+            DataBuffer rowData = data.readBuffer(length);
+            int rowNumber = rowData.readUnsignedShort();
+            currentRow = rowNumber;
+            handler.setRowNumber(rowNumber);
+            convertRow(handler, rowData);
+        }
+    }
+
+    public void convertRow(EventHandler handler, DataBuffer data) {
+        currentColumn = 0;
+        while (true) {
+            int control = data.readUnsignedByte();
+            if (control == 0xff) {
+                break;
+            }
+            else if (control >= 0x80) {
+                int blankCells = control - 0x80;
+                while (blankCells-- > 0) {
+                    handler.emptyCell();
+                }
+                currentColumn += blankCells;
+            }
+            else {
+                DataBuffer cellData = data.readBuffer(control);
+                convertCell(handler, cellData);
+                currentColumn++;
+            }
+        }
+    }
+
+    public final int VALUE_CONSTANT_MASK =   0b1010000011100000;
+    public final int VALUE_CONSTANT_CODE =   0b1010000000000000;
+    public final int VALUE_LABEL_MASK =      0b1010000010001000;
+    public final int VALUE_LABEL_CODE =      0b1000000010001000;
+    public final int VALUE_FORMULA_MASK =    0b1010000010000000;
+    public final int VALUE_FORMULA_CODE =    0b1000000010000000;
+    public final int PROPAGATED_LABEL_MASK = 0b10100000;
+    public final int PROPAGATED_LABEL_CODE = 0b00100000;
+    public final int REGULAR_LABEL_MASK =    0b11100000;
+    public final int REGULAR_LABEL_CODE =    0b00000000;
+
+    public void convertCell(EventHandler handler, DataBuffer data) {
+        int flag1 = data.readUnsignedByte();
+        if (flag1 > 0x80) {
+            // Value cells
+            int flag2 = data.readUnsignedByte();
+            int flag = flag1 << 8 | flag2;
+            if ((flag & VALUE_CONSTANT_MASK) == VALUE_CONSTANT_CODE) {
+                convertValueConstant(handler, flag1, flag2, data);
+            }
+            else if ((flag & VALUE_LABEL_MASK) == VALUE_LABEL_CODE) {
+                convertValueLabel(handler, flag1, flag2, data);
+            }
+            else if ((flag & VALUE_FORMULA_MASK) == VALUE_FORMULA_CODE) {
+                convertValueFormula(handler, flag1, flag2, data);
+            }
+        }
+        else {
+            // Label cells
+            if ((flag1 & PROPAGATED_LABEL_MASK) == PROPAGATED_LABEL_CODE) {
+                convertPropagatedLabelCell(handler, flag1, data);
+            } else if ((flag1 & REGULAR_LABEL_MASK) == REGULAR_LABEL_CODE) {
+                convertRegularLabelCell(handler, flag1, data);
+            }
+        }
+    }
+
+    public void convertValueConstant(EventHandler handler, int flag1, int flag2, DataBuffer data) {
+        if ((flag1 & 0b01000000) != 0) {
+            handler.emptyCell();
+            return;
+        }
+        final String fmt = toValueFormat(flag1, flag2);
+        double value = data.readSANEDouble();
+        handler.numberCell(fmt, value);
+    }
+
+    public String toValueFormat(int flag1, int flag2) {
+        final int decimalPlaces = flag2 & 0b111;
+        return switch (flag1 & 0b00000111) {
+            case 2 -> String.format("%%1.%df", decimalPlaces);
+            case 3 -> String.format("$%%,1.%df", decimalPlaces);
+            case 4 -> String.format("%%,1.%df", decimalPlaces);
+            case 5 -> String.format("%%%%%%1.%df", decimalPlaces);
+            default -> "%f";
+        };
+    }
+
+    public void convertValueLabel(EventHandler handler, int flag1, int flag2, DataBuffer data) {
+        final Alignment alignment = toAlignment(flag1);
+        // Ignoring @NA and @Error for now.
+        final String string = data.readPascalString(255);
+        final String expression = convertExpression(data);
+        handler.stringFormulaCell(string, alignment, expression);
+    }
+
+    public Alignment toAlignment(int flag1) {
+        return switch (flag1 & 0b111) {
+            case 2 -> Alignment.LEFT;
+            case 3 -> Alignment.RIGHT;
+            case 4 -> Alignment.CENTER;
+            default -> Alignment.DEFAULT;
+        };
+    }
+
+    public void convertValueFormula(EventHandler handler, int flag1, int flag2, DataBuffer data) {
+        final String fmt = toValueFormat(flag1, flag2);
+        // Ignoring @NA and @Error for now.
+        final double value = data.readSANEDouble();
+        final String expression = convertExpression(data);
+        handler.numberFormulaCell(fmt, value, expression);
+    }
+
+    public String convertExpression(DataBuffer data) {
+        StringBuilder sb = new StringBuilder();
+        while (data.hasRemaining()) {
+            int code = data.readUnsignedByte();
+            sb.append(switch (code) {
+                case 0xc0 -> "@Deg";
+                case 0xc1 -> "@Rad";
+                case 0xc2 -> "@Pi";
+                case 0xc3 -> "@True";
+                case 0xc4 -> "@False";
+                case 0xc5 -> "@Not";
+                case 0xc6 -> "@IsBlank";
+                case 0xc7 -> "@IsNA";
+                case 0xc8 -> "@IsError";
+                case 0xc9 -> "@Exp";
+                case 0xca -> "@Ln";
+                case 0xcb -> "@Log";
+                case 0xcc -> "@Cos";
+                case 0xcd -> "@Sin";
+                case 0xce -> "@Tan";
+                case 0xcf -> "@ACos";
+                case 0xd0 -> "@ASin";
+                case 0xd1 -> "@ATan2";
+                case 0xd2 -> "@ATan";
+                case 0xd3 -> "@Mod";
+                case 0xd4 -> "@FV";
+                case 0xd5 -> "@PV";
+                case 0xd6 -> "@PMT";
+                case 0xd7 -> "@Term";
+                case 0xd8 -> "@Rate";
+                case 0xd9 -> "@Round";
+                case 0xda -> "@Or";
+                case 0xdb -> "@And";
+                case 0xdc -> "@Sum";
+                case 0xdd -> "@Avg";
+                case 0xde -> "@Choose";
+                case 0xdf -> "@Count";
+                case 0xe0 -> {
+                    // Followed by 3 bytes of zero
+                    data.readBuffer(3);
+                    yield "@Error";
+                }
+                case 0xe1 -> "@IRR";
+                case 0xe2 -> "@If";
+                case 0xe3 -> "@Int";
+                case 0xe4 -> "@Lookup";
+                case 0xe5 -> "@Max";
+                case 0xe6 -> "@Min";
+                case 0xe7 -> {
+                    // Followed by 3 bytes of zero
+                    data.readBuffer(3);
+                    yield "@NA";
+                }
+                case 0xe8 -> "@NPV";
+                case 0xe9 -> "@Sqrt";
+                case 0xea -> "@Abs";
+                case 0xec -> "<>";
+                case 0xed -> ">=";
+                case 0xee -> "<=";
+                case 0xef -> "=";
+                case 0xf0 -> ">";
+                case 0xf1 -> "<";
+                case 0xf2 -> ",";
+                case 0xf3 -> "^";
+                case 0xf4 -> ")";
+                case 0xf5 -> "-";
+                case 0xf6 -> "+";
+                case 0xf7 -> "/";
+                case 0xf8 -> "*";
+                case 0xf9 -> "(";
+                case 0xfa -> "-";
+                case 0xfb -> "+";
+                case 0xfc -> "...";
+                case 0xfd -> Double.toString(data.readSANEDouble());
+                case 0xfe -> {
+                    int column = currentColumn + data.readSignedByte();
+                    int row = currentRow + data.readSignedShort();
+                    yield toCellReference(column, row);
+                }
+                case 0xff -> data.readPascalString(255);
+                default -> String.format("$%02x", code);
+            });
+        }
+        return sb.toString();
+    }
+
+    public String toCellReference(int column, int row) {
+        int pos1 = column / 26;
+        int pos2 = column % 26;
+        StringBuilder buf = new StringBuilder();
+        if (pos1 > 0) {
+            buf.append((char)('@' + pos1));
+        }
+        buf.append((char)('@' + pos2));
+        buf.append(row);
+        return buf.toString();
+    }
+
+    public void convertPropagatedLabelCell(EventHandler handler, int flag1, DataBuffer data) {
+        // Arbitrarily assuming cell is 10 characters wide
+        int ch = data.readUnsignedByte();
+        StringBuilder sb = new StringBuilder();
+        for (int i=0; i<10; i++) {
+            sb.append((char)ch);
+        }
+        handler.stringCell(sb.toString(), Alignment.CENTER);
+    }
+
+    public void convertRegularLabelCell(EventHandler handler, int flag1, DataBuffer data) {
+        StringBuilder sb = new StringBuilder();
+        final Alignment alignment = toAlignment(flag1);
+        while (data.hasRemaining()) {
+            sb.append((char)data.readUnsignedByte());
+        }
+        handler.stringCell(sb.toString(), alignment);
+    }
+}

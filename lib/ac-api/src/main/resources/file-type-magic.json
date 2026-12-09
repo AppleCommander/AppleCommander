@@ -212,6 +212,7 @@
     "code": "$1B",
     "abbreviation": "ASP",
     "description": "AppleWorks Spreadsheet [Upper-/lowercase in name]",
+    "contentType": "APPLEWORKS_SPREADSHEET",
     "auxTypes": []
   },
   {
