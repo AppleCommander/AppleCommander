@@ -84,6 +84,7 @@ public class FileContentWindow {
             case TEXT -> addView(new TextView(this));
             case DISASSEMBLY -> addView(new DisassemblyView(this));
             case WORD_PROCESSOR -> addView(new WordProcessorView(this));
+            case SPREADSHEET -> addView(new BaseSpreadsheetView(this));
         }
         switch (fileEntry.getContentType()) {
             case FILE_TYPE_DESCRIPTOR -> addView(new FileTypeDescriptorView(this));

@@ -5,3 +5,12 @@
 .styled-text-area .text {
     -fx-fill: -color-fg-default;
 }
+
+.table-view .table-cell {
+    -fx-border-color: -color-border-default;
+    -fx-border-width: 0 1px 1px 0;
+}
+
+.centered .label {
+    -fx-alignment: CENTER;
+}
