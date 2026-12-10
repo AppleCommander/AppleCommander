@@ -212,6 +212,16 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         while (data.hasRemaining()) {
             int code = data.readUnsignedByte();
             sb.append(switch (code) {
+                case 0xb6 -> "@Mid";
+                case 0xb7 -> "@Find";
+                case 0xb8 -> "@Join";
+                case 0xb9 -> "@Val";
+                case 0xba -> "@Upper";
+                case 0xbb -> "@Lower";
+                case 0xbc -> "@Len";
+                case 0xbd -> "@Text";
+                case 0xbe -> "@Date";
+                case 0xbf -> "@Alert";
                 case 0xc0 -> "@Deg";
                 case 0xc1 -> "@Rad";
                 case 0xc2 -> "@Pi";
@@ -287,6 +297,7 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
                     yield toCellReference(column, row);
                 }
                 case 0xff -> '"' + data.readPascalString() + '"';
+                // These are unknown functions; useful to help identify what value goes with which function.
                 default -> String.format("$%02x", code);
             });
         }
