@@ -45,6 +45,7 @@ import java.util.Optional;
 ///
 /// See: [Stack Overflow](https://stackoverflow.com/questions/28498921/tableview-attempting-to-make-it-behave-like-excel)
 public class BaseSpreadsheetView implements FileContentView {
+    private final FileContentWindow parent;
     private final String fileTypeText;
     private final TableView<RowData> tableView;
     private final ToolBar toolBar;
@@ -52,6 +53,7 @@ public class BaseSpreadsheetView implements FileContentView {
     private final String versionInformation;
 
     public BaseSpreadsheetView(FileContentWindow parent) {
+        this.parent = parent;
         FileEntry fileEntry = parent.getFileEntry();
         SpreadsheetConverter converter = ConverterRepository.getSpreadsheet(fileEntry).orElseThrow();
         this.fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
@@ -124,6 +126,15 @@ public class BaseSpreadsheetView implements FileContentView {
         this.tableView.setItems(data);
         this.tableView.getSelectionModel().setCellSelectionEnabled(true);
         this.tableView.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
+
+        parent.fontSizeProperty().addListener((_, _, newValue) -> {
+            updateFontSize();
+        });
+        updateFontSize();
+    }
+
+    public void updateFontSize() {
+        this.tableView.setStyle(String.format("-fx-font: %1.0f system-ui;", parent.fontSizeProperty().getValue()));
     }
 
     public static class DragDetectedEventHandler implements EventHandler<MouseEvent> {
