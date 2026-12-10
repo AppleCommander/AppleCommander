@@ -26,55 +26,55 @@ import javafx.collections.ObservableList;
 import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.*;
+import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.input.MouseEvent;
-import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.SpreadsheetConverter;
-import org.applecommander.filestore.FileEntry;
-import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /// Basic spreadsheet view.
 ///
 /// See: [Stack Overflow](https://stackoverflow.com/questions/28498921/tableview-attempting-to-make-it-behave-like-excel)
-public class BaseSpreadsheetView implements FileContentView {
-    private final String fileTypeText;
+public abstract class BaseSpreadsheetView implements FileContentView {
+    protected final FileContentWindow parent;
     private final TableView<RowData> tableView;
-    private final ToolBar toolBar;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
-    private final String versionInformation;
 
     public BaseSpreadsheetView(FileContentWindow parent) {
-        FileEntry fileEntry = parent.getFileEntry();
-        SpreadsheetConverter converter = ConverterRepository.getSpreadsheet(fileEntry).orElseThrow();
-        this.fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
-
+        this.parent = parent;
         this.tableView = new TableView<>();
         this.tableView.setEditable(false);
         this.tableView.getStyleClass().add("dense");
+        this.tableView.setItems(data);
+        this.tableView.getSelectionModel().setCellSelectionEnabled(true);
+        this.tableView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
 
-        ToggleButton showFormulasButton = FxUtils.createOnOffButton("view-formulas.png", "view-formulas.png",
-                "Fns", _ -> this.tableView.refresh());
-        this.toolBar = new ToolBar(showFormulasButton);
+        parent.fontSizeProperty().addListener((_, _, _) -> {
+            refresh();
+        });
+        refresh();
+    }
 
-        String versionInformation = "";
-        try {
-            SpreadsheetEventHandler handler = new SpreadsheetEventHandler(showFormulasButton.selectedProperty());
-            converter.convert(handler);
-            data.setAll(handler.getRowData());
-            versionInformation = handler.getName();
-        } catch (Throwable t) {
-            FxUtils.showErrorDialog("Error converting spreadsheet", t);
-        }
-        this.versionInformation = versionInformation;
+    public void refresh() {
+        this.tableView.setStyle(String.format("-fx-font: %1.0f system-ui;", parent.fontSizeProperty().getValue()));
+        this.tableView.refresh();
+    }
 
+    public void setData(List<RowData> data) {
+        this.data.clear();
+        this.data.addAll(data);
+        this.tableView.getColumns().clear();
+        addRowNumbers();
+        addDataColumns();
+    }
+
+    public void addRowNumbers() {
         TableColumn<RowData, String> rowNumbers = new TableColumn<>("");
         rowNumbers.setSortable(false);
         rowNumbers.setReorderable(false);
@@ -94,7 +94,9 @@ public class BaseSpreadsheetView implements FileContentView {
             }
         });
         this.tableView.getColumns().add(rowNumbers);
+    }
 
+    public void addDataColumns() {
         final int maxCols = data.stream().mapToInt(RowData::size).max().orElse(1);
         for (int col = 0; col < maxCols; col++) {
             String title = toColumnHeader(col);
@@ -120,10 +122,6 @@ public class BaseSpreadsheetView implements FileContentView {
             });
             this.tableView.getColumns().add(column);
         }
-
-        this.tableView.setItems(data);
-        this.tableView.getSelectionModel().setCellSelectionEnabled(true);
-        this.tableView.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
     }
 
     public static class DragDetectedEventHandler implements EventHandler<MouseEvent> {
@@ -145,31 +143,10 @@ public class BaseSpreadsheetView implements FileContentView {
         return tableView;
     }
 
-    /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
-    /// with this button. When the button is clicked, the view will be displayed.
-    @Override
-    public ButtonConfig getButtonConfig() {
-        return new ButtonConfig(fileTypeText, "view-spreadsheet.png");
-    }
-
-    /// Provide any additional toolbar items. Note that a single button can be returned
-    /// with as a `Button` but multiple buttons should be in an `HBox` or similar
-    /// container.
-    @Override
-    public Optional<Node> getAdditionalToolbarButtons() {
-        return Optional.of(toolBar);
-    }
-
     /// Perform a copy of the contents to the clipboard.
     @Override
     public void copy() {
 
-    }
-
-    /// Additional text for the status bar.
-    @Override
-    public String getStatusText() {
-        return this.versionInformation;
     }
 
     public String toColumnHeader(int column) {
@@ -234,83 +211,6 @@ public class BaseSpreadsheetView implements FileContentView {
                     return values[0];
                 }
             }
-        }
-    }
-
-    public static class SpreadsheetEventHandler implements SpreadsheetConverter.EventHandler {
-        private final List<RowData> rows = new ArrayList<>();
-        private final BooleanProperty showFormulasProperty;
-        private RowData currentRow;
-        private String name;
-
-        public SpreadsheetEventHandler(BooleanProperty showFormulasProperty) {
-            this.showFormulasProperty = showFormulasProperty;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public List<RowData> getRowData() {
-            return rows;
-        }
-
-        /// Indicates the name (and version, if applicable) of the source application.
-        @Override
-        public void name(String name) {
-            this.name = name;
-        }
-
-        /// Set the current row number. If the row exists, the cells will be added. If the row does not exist,
-        /// this is a new row.  If there is a large gap in rows, all those blank rows should be created.
-        @Override
-        public void setRowNumber(int rowNumber) {
-            while (rows.size() < rowNumber) {
-                rows.add(new RowData());
-            }
-            currentRow = rows.get(rowNumber-1);
-        }
-
-        /// Add an empty cell.
-        @Override
-        public void emptyCell() {
-            currentRow.add(CellData.EMPTY_CELL);
-        }
-
-        /// Add a cell with a number constant. `fmt` is the format string determined by the converter.
-        @Override
-        public void numberCell(String fmt, double value) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, String.format(fmt, value)));
-        }
-
-        /// Add a cell with a string function and its current value.
-        @Override
-        public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, alignment, string, expression));
-        }
-
-        /// Add a cell with a date value.
-        @Override
-        public void dateCell(DateTimeFormatter formatter, LocalDate date) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date)));
-        }
-
-        /// Add a cell with a date function and its current value.
-        @Override
-        public void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date), expression));
-        }
-
-        /// Add a cell with a number function and its current value.
-        @Override
-        public void numberFormulaCell(String fmt, double value, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, String.format(fmt, value), expression));
-        }
-
-        /// Add a cell with a string value.
-        @Override
-        public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
-            currentRow.add(new CellData(showFormulasProperty, alignment, string));
         }
     }
 }
