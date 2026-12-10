@@ -63,6 +63,7 @@ public class WordPerfectConverter implements WordProcessorConverter {
     /// Convert the document using the given event handler callback.
     @Override
     public void convert(EventHandler handler) {
+        handler.name("WordPerfect");
         data.position(0);
         while (data.hasRemaining()) {
             // Process text until we hit multibyte commands

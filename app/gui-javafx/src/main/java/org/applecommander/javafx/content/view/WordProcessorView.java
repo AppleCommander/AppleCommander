@@ -54,6 +54,7 @@ public class WordProcessorView extends FormattedTextView {
     private final ToolBar toolBar;
     private final ToggleButton showDetail;
     private final double smallestFontSize;
+    private String applicationName;
 
     public WordProcessorView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
@@ -173,6 +174,12 @@ public class WordProcessorView extends FormattedTextView {
         clipboard.setContent(content);
     }
 
+    /// Additional text for the status bar.
+    @Override
+    public String getStatusText() {
+        return applicationName;
+    }
+
     /// The RichTextFX component takes styling by CSS, and the styles replace the existing
     /// style. This component tracks current state and builds the appropriate CSS style
     /// when requested. It also tracks if there have been changes to reduce the number
@@ -258,6 +265,12 @@ public class WordProcessorView extends FormattedTextView {
             return fontSize;
         }
 
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            // Do Nothing
+        }
+
         /// Add a text string into the resulting document.
         @Override
         public void text(String text) {
@@ -300,6 +313,12 @@ public class WordProcessorView extends FormattedTextView {
             this.styleTracker = styleTracker;
             this.showDetail = showDetail;
             this.currentSection = DocumentSection.BODY;
+        }
+
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            applicationName = name;
         }
 
         /// Add a text string into the resulting document.

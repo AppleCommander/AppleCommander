@@ -24,6 +24,8 @@ import org.applecommander.filestore.FileEntry;
 import org.applecommander.util.AppleCharacterSet;
 import org.applecommander.util.DataBuffer;
 
+import static org.applecommander.converter.AppleWorksCommon.makeVersionText;
+
 /// Converts an AppleWorks Word Processor (AWP) document to a word processor event stream.
 public class AppleWorksWordProcessorConverter implements WordProcessorConverter {
     private final DataBuffer data;
@@ -36,6 +38,7 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
     @Override
     public void convert(EventHandler handler) {
         final int sfMinVers = data.getUnsignedByte(183);
+        handler.name(makeVersionText("AppleWorks WP", sfMinVers));
         data.position(300);
         boolean first = true;
         DocumentSection currentSection = DocumentSection.BODY;

@@ -26,6 +26,8 @@ import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
+import static org.applecommander.converter.AppleWorksCommon.makeVersionText;
+
 /// Converts an AppleWorks Spreadsheet (AWS) document to a spreadsheet event stream.
 public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
     /// This should max the number of decimal points to be 8 while dropping off all trailing zero digits.
@@ -48,15 +50,10 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         DataBuffer header = data.readBuffer(300);
         int ssMinVersion = header.getUnsignedByte(242);
         if (ssMinVersion != 0) {
-            int major = ssMinVersion / 10;
-            int minor = ssMinVersion % 10;
-            handler.name(String.format("AppleWorks SS v%d.%d", major, minor));
             // AW 3.0 the first two bytes are invalid
             data.readUnsignedShort();
         }
-        else {
-            handler.name("AppleWorks SS");
-        }
+        handler.name(makeVersionText("AppleWorks SS", ssMinVersion));
         while (true) {
             int length = data.readUnsignedShort();
             if (length == 0xffff) {
