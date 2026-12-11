@@ -30,12 +30,16 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import org.applecommander.javafx.settings.Settings;
 
+import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 public class FxUtils {
     public static Button createButton(String url, String text, EventHandler<ActionEvent> eventHandler) {
@@ -182,4 +186,18 @@ public class FxUtils {
         scrollPane.setVvalue(scrollPane.getVmax() * ((y - 0.5 * v) / (h - v)));
     }
 
+    public static Optional<File> getExportFileName(Stage stage, String title, String description, String extensions) {
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle(title);
+        FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter(description, extensions);
+        fileChooser.getExtensionFilters().add(filter);
+        fileChooser.setSelectedExtensionFilter(filter);
+        Settings.getLastExportDirectory().ifPresent(fileChooser::setInitialDirectory);
+        File selectedFile = fileChooser.showSaveDialog(stage);
+        if (selectedFile == null) {
+            return Optional.empty();
+        }
+        Settings.setLastExportDirectory(selectedFile.getParentFile());
+        return Optional.of(selectedFile);
+    }
 }

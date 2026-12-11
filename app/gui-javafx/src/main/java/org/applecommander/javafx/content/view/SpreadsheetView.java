@@ -20,16 +20,25 @@
 package org.applecommander.javafx.content.view;
 
 import javafx.beans.property.BooleanProperty;
+import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToolBar;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.SpreadsheetConverter;
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.generator.SpreadsheetCSVGenerator;
+import org.applecommander.generator.SpreadsheetTABGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -38,20 +47,28 @@ import java.util.Optional;
 
 /// Spreadsheet view.
 public class SpreadsheetView extends BaseTableView {
+    private final SpreadsheetConverter converter;
     private final String fileTypeText;
     private final ToolBar toolBar;
     private final String versionInformation;
+    private final ToggleButton showFormulasButton;
 
     public SpreadsheetView(FileContentWindow parent) {
         super(parent);
 
         FileEntry fileEntry = parent.getFileEntry();
-        SpreadsheetConverter converter = ConverterRepository.getSpreadsheet(fileEntry).orElseThrow();
+        this.converter = ConverterRepository.getSpreadsheet(fileEntry).orElseThrow();
         this.fileTypeText = fileEntry.getProdosAttributes().fileTypeText();
 
-        ToggleButton showFormulasButton = FxUtils.createOnOffButton("view-formulas.png", "view-formulas.png",
+        this.showFormulasButton = FxUtils.createOnOffButton("view-formulas.png", "view-formulas.png",
                 "Fns", _ -> refresh());
-        this.toolBar = new ToolBar(showFormulasButton);
+        MenuItem exportAsHTML = new MenuItem("CSV...");
+        exportAsHTML.setOnAction(this::exportFileAsCSV);
+        MenuItem exportAsPDF = new MenuItem("TAB...");
+        exportAsPDF.setOnAction(this::exportFileAsTAB);
+        MenuButton exportButton = FxUtils.createMenuButton("export-document.png", "Export");
+        exportButton.getItems().addAll(exportAsHTML, exportAsPDF);
+        this.toolBar = new ToolBar(showFormulasButton, exportButton);
 
         String versionInformation = "";
         try {
@@ -63,6 +80,30 @@ public class SpreadsheetView extends BaseTableView {
             FxUtils.showErrorDialog("Error converting spreadsheet", t);
         }
         this.versionInformation = versionInformation;
+    }
+
+    public void exportFileAsCSV(ActionEvent event) {
+        FxUtils.getExportFileName(parent.getStage(), "Export as CSV", "CSV File", "*.csv").ifPresent(file -> {
+            try {
+                SpreadsheetCSVGenerator generator = new SpreadsheetCSVGenerator(showFormulasButton.isSelected());
+                converter.convert(generator);
+                Files.write(file.toPath(), generator.getCSV().getBytes());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as PDF", e);
+            }
+        });
+    }
+
+    public void exportFileAsTAB(ActionEvent event) {
+        FxUtils.getExportFileName(parent.getStage(), "Export as TAB", "TAB File", "*.tab").ifPresent(file -> {
+            try {
+                SpreadsheetTABGenerator generator = new SpreadsheetTABGenerator(showFormulasButton.isSelected());
+                converter.convert(generator);
+                Files.write(file.toPath(), generator.getTAB().getBytes());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as PDF", e);
+            }
+        });
     }
 
     /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
@@ -78,6 +119,18 @@ public class SpreadsheetView extends BaseTableView {
     @Override
     public Optional<Node> getAdditionalToolbarButtons() {
         return Optional.of(toolBar);
+    }
+
+    /// Perform a copy of the contents as tab-delimited to the clipboard.
+    @Override
+    public void copy() {
+        SpreadsheetTABGenerator generator = new SpreadsheetTABGenerator(showFormulasButton.isSelected());
+        converter.convert(generator);
+
+        Clipboard clipboard = Clipboard.getSystemClipboard();
+        ClipboardContent content = new ClipboardContent();
+        content.putString(generator.getTAB());
+        clipboard.setContent(content);
     }
 
     /// Additional text for the status bar.

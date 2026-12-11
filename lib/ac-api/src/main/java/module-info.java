@@ -12,6 +12,7 @@ module org.applecommander.api {
     requires org.applecommander.applesingle;
     requires org.apache.commons.lang3;
     requires com.github.librepdf.openpdf;
+    requires de.siegmar.fastcsv;
 
     // Legacy APIs
     exports com.webcodepro.applecommander.storage;
