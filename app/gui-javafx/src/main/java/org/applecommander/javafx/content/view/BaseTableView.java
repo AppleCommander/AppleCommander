@@ -232,13 +232,38 @@ public abstract class BaseTableView implements FileContentView {
         };
     }
 
-    /// Represents a number cell.
-    public static class NumberCellData implements CellData {
+    /// Represents a double cell.
+    public static class DoubleCellData implements CellData {
         private final Pos alignment;
         private final String fmt;
         private final double value;
 
-        public NumberCellData(Pos alignment, String fmt, double value) {
+        public DoubleCellData(Pos alignment, String fmt, double value) {
+            this.alignment = alignment;
+            this.fmt = fmt;
+            this.value = value;
+        }
+        @Override
+        public Pos getAlignment() {
+            return alignment;
+        }
+        @Override
+        public String getText() {
+            return String.format(fmt, value);
+        }
+        @Override
+        public Object getValue() {
+            return value;
+        }
+    }
+
+    /// Represents an integer cell.
+    public static class IntegerCellData implements CellData {
+        private final Pos alignment;
+        private final String fmt;
+        private final int value;
+
+        public IntegerCellData(Pos alignment, String fmt, int value) {
             this.alignment = alignment;
             this.fmt = fmt;
             this.value = value;

@@ -19,50 +19,35 @@
  */
 package org.applecommander.javafx.content.view;
 
-import javafx.scene.Node;
-import javafx.scene.control.Label;
+import javafx.geometry.Pos;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.FileTypeDescriptorConverter;
-import org.applecommander.converter.FileTypeDescriptorConverter.FileTypeDescriptor;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.javafx.content.FileContentWindow;
 
-public class FileTypeDescriptorView extends BaseGridView {
-    private final FileTypeDescriptorConverter converter;
+import java.util.ArrayList;
+import java.util.List;
 
+public class FileTypeDescriptorView extends BaseTableView {
     public FileTypeDescriptorView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
-        this.converter = ConverterRepository.getFileTypeDescriptor(fileEntry).orElseThrow();
-        super(parent);
+        FileTypeDescriptorConverter converter = ConverterRepository.getFileTypeDescriptor(fileEntry).orElseThrow();
+        super(parent, "File Type", "Aux Type", "Flags", "Description");
+
+        List<RowData> rows = new ArrayList<>();
+        converter.getFileTypeDescriptors().forEach(descriptor -> {
+            RowData row = new RowData();
+            row.add(new IntegerCellData(Pos.CENTER, "$%02X", descriptor.fileType()));
+            row.add(new IntegerCellData(Pos.CENTER, "$%04X", descriptor.auxType()));
+            row.add(new IntegerCellData(Pos.CENTER, "$%04X", descriptor.flags()));
+            row.add(new StringCellData(Pos.CENTER, descriptor.description()));
+            rows.add(row);
+        });
+        setData(rows);
     }
 
     @Override
     public ButtonConfig getButtonConfig() {
         return new ButtonConfig("Types", "code.png");
-    }
-
-    @Override
-    public void refresh() {
-        this.gridPane.getChildren().clear();
-        int row= 0;
-        addRow(row++, "File Type", "Aux Type", "Flags", "Description");
-        for (FileTypeDescriptor descriptor : converter.getFileTypeDescriptors()) {
-            addRow(row++, descriptor);
-        }
-    }
-
-    public void addRow(int row, String... values) {
-        Node[] nodes = new Node[values.length];
-        for (int i=0; i<values.length; i++) {
-            nodes[i] = new Label(values[i]);
-        }
-        this.gridPane.addRow(row, nodes);
-    }
-
-    public void addRow(int row, FileTypeDescriptor descriptor) {
-        String fileType = String.format("$%02X", descriptor.fileType());
-        String auxType = String.format("$%04X", descriptor.auxType());
-        String flags = String.format("$%04X", descriptor.flags());
-        addRow(row, fileType, auxType, flags, descriptor.description());
     }
 }

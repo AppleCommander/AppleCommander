@@ -137,7 +137,7 @@ public class SpreadsheetView extends BaseTableView {
         /// Add a cell with a number constant. `fmt` is the format string determined by the converter.
         @Override
         public void numberCell(String fmt, double value) {
-            currentRow.add(new NumberCellData(Pos.CENTER_RIGHT, fmt, value));
+            currentRow.add(new DoubleCellData(Pos.CENTER_RIGHT, fmt, value));
         }
 
         /// Add a cell with a string function and its current value.
@@ -166,7 +166,7 @@ public class SpreadsheetView extends BaseTableView {
         @Override
         public void numberFormulaCell(String fmt, double value, String expression) {
             currentRow.add(new SwappableCellData(showFormulasProperty,
-                    new NumberCellData(Pos.CENTER_RIGHT, fmt, value),
+                    new DoubleCellData(Pos.CENTER_RIGHT, fmt, value),
                     new StringCellData(Pos.CENTER_LEFT, expression)));
         }
 
