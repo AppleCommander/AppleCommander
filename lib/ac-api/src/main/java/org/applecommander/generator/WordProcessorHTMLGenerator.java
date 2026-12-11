@@ -95,6 +95,12 @@ public class WordProcessorHTMLGenerator implements EventHandler {
         }
     }
 
+    /// Indicates the name (and version, if applicable) of the source application.
+    @Override
+    public void name(String name) {
+        // Do Nothing
+    }
+
     /// Add a text string into the resulting document.
     @Override
     public void text(String text) {

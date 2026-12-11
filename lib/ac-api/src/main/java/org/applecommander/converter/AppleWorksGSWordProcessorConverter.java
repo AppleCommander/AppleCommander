@@ -46,6 +46,7 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         // We capture the body to allow the header and footer to be defined before the
         // document gets rendered.
         WordProcessorCapture captureHandler = new WordProcessorCapture();
+        captureHandler.name("AppleWorks GS");
         processSection(captureHandler, DocumentSection.BODY);
         processSection(handler, DocumentSection.HEADER);
         processSection(handler, DocumentSection.FOOTER);

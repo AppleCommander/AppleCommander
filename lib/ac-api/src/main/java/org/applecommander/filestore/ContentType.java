@@ -68,7 +68,9 @@ public enum ContentType {
     /// WordPerfect word processing file ($A0/$0000 WP).
     WORDPERFECT_DOCUMENT(Subtype.WORD_PROCESSOR),
     /// Gutenberg word processing file.
-    GUTENBERG_DOCUMENT(Subtype.WORD_PROCESSOR);
+    GUTENBERG_DOCUMENT(Subtype.WORD_PROCESSOR),
+    /// AppleWorks Spreadsheet ($1B ASP).
+    APPLEWORKS_SPREADSHEET(Subtype.SPREADSHEET);
 
     public final Subtype subtype;
 
@@ -96,6 +98,9 @@ public enum ContentType {
         DISASSEMBLY,
         /// Represents an application that has various application segments.
         SEGMENTED_APPLICATION,
-        WORD_PROCESSOR;
+        /// Represents a generalized word processor. Goal isn't an _exact_ replica but something really close.
+        WORD_PROCESSOR,
+        /// Represents a generalized spreadsheet or something that can be displayed as a spreadsheet.
+        SPREADSHEET;
     }
 }

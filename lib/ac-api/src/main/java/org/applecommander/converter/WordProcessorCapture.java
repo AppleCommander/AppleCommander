@@ -32,13 +32,21 @@ import java.util.function.Consumer;
 /// `WordProcessorConverter`.
 public class WordProcessorCapture implements EventHandler {
     private final List<Consumer<EventHandler>> events = new ArrayList<>();
+    private String name;
 
     /// Replay the captured events.
     public void replay(EventHandler handler, boolean clear) {
+        handler.name(name);
         events.forEach(e -> e.accept(handler));
         if (clear) {
             events.clear();
         }
+    }
+
+    /// Indicates the name (and version, if applicable) of the source application.
+    @Override
+    public void name(String name) {
+        this.name = name;
     }
 
     /// Add a text string into the resulting document.

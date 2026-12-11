@@ -470,6 +470,9 @@ public class DataBuffer {
     public int readUnsignedByte() {
         return Byte.toUnsignedInt(this.buffer.get());
     }
+    public int readSignedShort() {
+        return this.buffer.getShort();
+    }
     public int readUnsignedShort() {
         return Short.toUnsignedInt(this.buffer.getShort());
     }
@@ -503,6 +506,7 @@ public class DataBuffer {
         this.buffer.get(s);
         return new String(s);
     }
+    /// Read a Pascal string from a fixed-size area. Advances read pointer past the buffer.
     public String readPascalString(int maxLength) {
         int startingPosition = position();
         int length = readUnsignedByte();
@@ -511,6 +515,36 @@ public class DataBuffer {
         this.buffer.get(s);
         this.position(startingPosition+maxLength);
         return new String(s);
+    }
+    /// Read a Pascal string from the buffer. Advance read pointer past the string.
+    public String readPascalString() {
+        int length = readUnsignedByte();
+        byte[] s = new byte[length];
+        this.buffer.get(s);
+        return new String(s);
+    }
+    /// Read a SANE formatted number from the buffer and return it
+    /// as a Java double datatype.  Fortunately, SANE is the IEEE 754
+    /// format which _is_ Java's double datatype.
+    ///
+    /// The SANE/IEEE 754 format is set up as such:
+    ///
+    /// ```
+    /// E SSSSSSSSSSS FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...F
+    /// 0 1........11 12....................................63
+    /// ```
+    ///
+    /// Where `E` is the sign bit, `S` is the exponent bits and `F` is the
+    /// fraction bits.  The format is discussed within the Double class
+    /// documentation and around the web.  Be aware that the fraction
+    /// bits are base 2.  Meaning that a fraction of .101 is, in reality,
+    /// a binary fraction.  In decimal, this is 1/2 + 0/4 + 1/8 = 5/8
+    /// or .625.
+    ///
+    /// @see [an example](http://www.psc.edu/general/software/packages/ieee/ieee.html)
+    public double readSANEDouble() {
+        // We rely on the ByteBuffer fully respecting endianness of the input
+        return this.buffer.getDouble();
     }
     public void write(DataBuffer value) {
         this.buffer.put(value.buffer);

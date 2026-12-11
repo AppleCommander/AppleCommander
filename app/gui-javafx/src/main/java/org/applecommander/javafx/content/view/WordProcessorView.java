@@ -28,7 +28,6 @@ import javafx.scene.control.ToolBar;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.text.TextAlignment;
-import javafx.stage.FileChooser;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.WordProcessorConverter;
 import org.applecommander.converter.WordProcessorConverter.Control;
@@ -39,10 +38,8 @@ import org.applecommander.generator.WordProcessorHTMLGenerator;
 import org.applecommander.generator.WordProcessorPDFGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
-import org.applecommander.javafx.settings.Settings;
 import org.applecommander.resource.FontFamily;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Optional;
@@ -54,6 +51,7 @@ public class WordProcessorView extends FormattedTextView {
     private final ToolBar toolBar;
     private final ToggleButton showDetail;
     private final double smallestFontSize;
+    private String applicationName;
 
     public WordProcessorView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
@@ -80,23 +78,8 @@ public class WordProcessorView extends FormattedTextView {
         refresh();
     }
 
-    private Optional<File> getExportFileName(String title, String description, String extensions) {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle(title);
-        FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter(description, extensions);
-        fileChooser.getExtensionFilters().add(filter);
-        fileChooser.setSelectedExtensionFilter(filter);
-        Settings.getLastExportDirectory().ifPresent(fileChooser::setInitialDirectory);
-        File selectedFile = fileChooser.showSaveDialog(parent.getStage());
-        if (selectedFile == null) {
-            return Optional.empty();
-        }
-        Settings.setLastExportDirectory(selectedFile.getParentFile());
-        return Optional.of(selectedFile);
-    }
-
     private void exportFileAsPDF(ActionEvent actionEvent) {
-        getExportFileName("Export as PDF", "PDF Document", "*.pdf").ifPresent(file -> {
+        FxUtils.getExportFileName(parent.getStage(), "Export as PDF", "PDF Document", "*.pdf").ifPresent(file -> {
             try {
                 double requestedFontSize = parent.fontSizeProperty().getValue();
                 double fontAdjustment = requestedFontSize - smallestFontSize;
@@ -111,7 +94,7 @@ public class WordProcessorView extends FormattedTextView {
     }
 
     private void exportFileAsHTML(ActionEvent actionEvent) {
-        getExportFileName("Export as HTML", "HTML Document", "*.html").ifPresent(file -> {
+        FxUtils.getExportFileName(parent.getStage(), "Export as HTML", "HTML Document", "*.html").ifPresent(file -> {
             try {
                 double requestedFontSize = parent.fontSizeProperty().getValue();
                 double fontAdjustment = requestedFontSize - smallestFontSize;
@@ -171,6 +154,12 @@ public class WordProcessorView extends FormattedTextView {
             // ignore
         }
         clipboard.setContent(content);
+    }
+
+    /// Additional text for the status bar.
+    @Override
+    public String getStatusText() {
+        return applicationName;
     }
 
     /// The RichTextFX component takes styling by CSS, and the styles replace the existing
@@ -258,6 +247,12 @@ public class WordProcessorView extends FormattedTextView {
             return fontSize;
         }
 
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            // Do Nothing
+        }
+
         /// Add a text string into the resulting document.
         @Override
         public void text(String text) {
@@ -300,6 +295,12 @@ public class WordProcessorView extends FormattedTextView {
             this.styleTracker = styleTracker;
             this.showDetail = showDetail;
             this.currentSection = DocumentSection.BODY;
+        }
+
+        /// Indicates the name (and version, if applicable) of the source application.
+        @Override
+        public void name(String name) {
+            applicationName = name;
         }
 
         /// Add a text string into the resulting document.

@@ -37,6 +37,8 @@ public class TeachConverter implements WordProcessorConverter {
     /// Convert the document using the given event handler callback.
     @Override
     public void convert(EventHandler handler) {
+        handler.name("Teach");
+
         // Just in case we don't have the format information
         if (format == null) {
             handler.text(AppleCharacterSet.forIIGSText(dataFork));

@@ -14,6 +14,7 @@ build/
 AppleCommander.preferences
 *.bas
 reports/
+research/
 
 # Ignoring all disk images at root of project
 /*.2img
@@ -63,3 +64,4 @@ reports/
 
 # Windows
 **/Thumbs.db
+/CHANGES.txt

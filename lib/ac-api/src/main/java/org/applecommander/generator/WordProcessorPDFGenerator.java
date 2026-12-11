@@ -67,6 +67,12 @@ public class WordProcessorPDFGenerator implements EventHandler {
         return outputStream.toByteArray();
     }
 
+    /// Indicates the name (and version, if applicable) of the source application.
+    @Override
+    public void name(String name) {
+        document.addProducer(name);
+    }
+
     /// Add a text string into the resulting document.
     @Override
     public void text(String text) {

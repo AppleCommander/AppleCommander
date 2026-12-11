@@ -35,6 +35,13 @@ public class WordProcessorSnoop implements EventHandler {
         this.eventHandler = eventHandler;
     }
 
+    /// Indicates the name (and version, if applicable) of the source application.
+    @Override
+    public void name(String name) {
+        System.out.printf("APPLICATION NAME: '%s'\n", name);
+        this.eventHandler.name(name);
+    }
+
     /// Add a text string into the resulting document.
     @Override
     public void text(String text) {

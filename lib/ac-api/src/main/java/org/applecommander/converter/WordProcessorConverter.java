@@ -28,10 +28,13 @@ public interface WordProcessorConverter {
 
     /// The event handler is the callback mechanism for rendering the document.
     interface EventHandler {
+        /// Indicates the name (and version, if applicable) of the source application.
+        void name(String name);
+
         /// Add a text string into the resulting document.
         void text(String text);
 
-        /// Handler a control element. Note that some elements _can_ have parameters, but
+        /// A control element. Note that some elements _can_ have parameters, but
         /// they can vary across formats, so supply sensible defaults and code for the no-args
         /// situations.
         void control(Control control, int... args);

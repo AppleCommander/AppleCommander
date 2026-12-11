@@ -84,6 +84,7 @@ public class FileContentWindow {
             case TEXT -> addView(new TextView(this));
             case DISASSEMBLY -> addView(new DisassemblyView(this));
             case WORD_PROCESSOR -> addView(new WordProcessorView(this));
+            case SPREADSHEET -> addView(new SpreadsheetView(this));
         }
         switch (fileEntry.getContentType()) {
             case FILE_TYPE_DESCRIPTOR -> addView(new FileTypeDescriptorView(this));
@@ -199,7 +200,14 @@ public class FileContentWindow {
     }
 
     private void updateStatusBar() {
-        // More TBD
-        statusBar.setText(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
+
+        String additionalText = currentView.getStatusText();
+        if (additionalText != null && !additionalText.isEmpty()) {
+            sb.append(" :: ");
+            sb.append(additionalText);
+        }
+        statusBar.setText(sb.toString());
     }
 }
