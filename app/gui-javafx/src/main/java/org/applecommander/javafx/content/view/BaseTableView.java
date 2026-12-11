@@ -30,24 +30,31 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.MouseEvent;
-import org.applecommander.converter.SpreadsheetConverter;
 import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /// Basic spreadsheet view.
 ///
 /// See: [Stack Overflow](https://stackoverflow.com/questions/28498921/tableview-attempting-to-make-it-behave-like-excel)
-public abstract class BaseSpreadsheetView implements FileContentView {
+public abstract class BaseTableView implements FileContentView {
     protected final FileContentWindow parent;
     private final TableView<RowData> tableView;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
+    private final String[] columnHeaders;
 
-    public BaseSpreadsheetView(FileContentWindow parent) {
+    public BaseTableView(FileContentWindow parent, String... columnHeaders) {
         this.parent = parent;
+        this.columnHeaders = columnHeaders;
         this.tableView = new TableView<>();
         this.tableView.setEditable(false);
         this.tableView.getStyleClass().add("dense");
@@ -100,6 +107,9 @@ public abstract class BaseSpreadsheetView implements FileContentView {
         final int maxCols = data.stream().mapToInt(RowData::size).max().orElse(1);
         for (int col = 0; col < maxCols; col++) {
             String title = toColumnHeader(col);
+            if (col < columnHeaders.length) {
+                title = columnHeaders[col];
+            }
             TableColumn<RowData,String> column = new TableColumn<>(title);
             column.getStyleClass().add("centered");
             final int columnNumber = col;
@@ -115,7 +125,7 @@ public abstract class BaseSpreadsheetView implements FileContentView {
                     } else {
                         RowData rowData = getTableRow().getItem();
                         CellData cellData = rowData.get(columnNumber);
-                        setText(cellData.getValue());
+                        setText(cellData.getText());
                         setAlignment(cellData.getAlignment());
                     }
                 }
@@ -143,10 +153,33 @@ public abstract class BaseSpreadsheetView implements FileContentView {
         return tableView;
     }
 
-    /// Perform a copy of the contents to the clipboard.
+    /// Perform a copy of the contents as tab-delimited to the clipboard.
     @Override
     public void copy() {
+        StringBuilder sb = new StringBuilder();
+        if (columnHeaders != null) {
+            sb.append(Stream.of(columnHeaders).map(text -> '"' + text + '"').collect(Collectors.joining("\t")));
+        }
+        for (RowData rowData : data) {
+            boolean first = true;
+            for (CellData cellData : rowData.cells) {
+                if (!first) {
+                    sb.append("\t");
+                }
+                if (cellData.getValue() instanceof Integer i) {
+                    sb.append(i);
+                }
+                else {
+                    sb.append(cellData.getText());
+                }
+                first = false;
+            }
+        }
 
+        Clipboard clipboard = Clipboard.getSystemClipboard();
+        ClipboardContent content = new ClipboardContent();
+        content.putString(sb.toString());
+        clipboard.setContent(content);
     }
 
     public String toColumnHeader(int column) {
@@ -160,6 +193,7 @@ public abstract class BaseSpreadsheetView implements FileContentView {
         return sb.toString();
     }
 
+    /// Represents a single row in the table.
     public static class RowData {
         private final List<CellData> cells = new ArrayList<>();
 
@@ -178,39 +212,117 @@ public abstract class BaseSpreadsheetView implements FileContentView {
         }
     }
 
-    public static class CellData {
-        public static final CellData EMPTY_CELL = new CellData(null, SpreadsheetConverter.Alignment.DEFAULT);
-
-        private final BooleanProperty showFormulasProperty;
-        private final Pos alignment;
-        private final String[] values;
-
-        public CellData(BooleanProperty showFormulasProperty, SpreadsheetConverter.Alignment alignment, String... value) {
-            this.showFormulasProperty = showFormulasProperty;
-            this.alignment = switch (alignment) {
-                case CENTER -> Pos.CENTER;
-                case RIGHT -> Pos.CENTER_RIGHT;
-                default -> Pos.CENTER_LEFT;
-            };
-            this.values = value;
+    /// Represents a generic cell. Use `EMPTY_CELL` for blank cells.
+    public interface CellData {
+        Pos getAlignment();
+        String getText();
+        default Object getValue() {
+            return getText();
         }
 
+        CellData EMPTY_CELL = new CellData() {
+            @Override
+            public Pos getAlignment() {
+                return Pos.CENTER_LEFT;
+            }
+            @Override
+            public String getText() {
+                return "";
+            }
+        };
+    }
+
+    /// Represents a number cell.
+    public static class NumberCellData implements CellData {
+        private final Pos alignment;
+        private final String fmt;
+        private final double value;
+
+        public NumberCellData(Pos alignment, String fmt, double value) {
+            this.alignment = alignment;
+            this.fmt = fmt;
+            this.value = value;
+        }
+        @Override
         public Pos getAlignment() {
             return alignment;
         }
+        @Override
+        public String getText() {
+            return String.format(fmt, value);
+        }
+        @Override
+        public Object getValue() {
+            return value;
+        }
+    }
 
-        public String getValue() {
-            switch (values.length) {
-                case 0 -> {
-                    return "";
-                }
-                case 2 -> {
-                    return showFormulasProperty.getValue() ? "=" + values[1] : values[0];
-                }
-                default -> {
-                    return values[0];
-                }
-            }
+    /// Represents a string (label) cell.
+    public static class StringCellData implements CellData {
+        private final Pos alignment;
+        private final String value;
+
+        public StringCellData(Pos alignment, String value) {
+            this.alignment = alignment;
+            this.value = value;
+        }
+        @Override
+        public Pos getAlignment() {
+            return alignment;
+        }
+        @Override
+        public String getText() {
+            return value;
+        }
+    }
+
+    /// Represents a formatted date cell.
+    public static class LocalDateCellData implements CellData {
+        private final Pos alignment;
+        private final DateTimeFormatter formatter;
+        private final LocalDate value;
+
+        public LocalDateCellData(Pos alignment, DateTimeFormatter formatter, LocalDate value) {
+            this.alignment = alignment;
+            this.formatter = formatter;
+            this.value = value;
+        }
+        @Override
+        public Pos getAlignment() {
+            return alignment;
+        }
+        @Override
+        public String getText() {
+            return formatter.format(value);
+        }
+        @Override
+        public Object getValue() {
+            return value;
+        }
+    }
+
+    /// Represents a data cell with primary and secondary values that can be toggled by the boolean property.
+    public static class SwappableCellData implements CellData {
+        private final BooleanProperty secondaryProperty;
+        private final CellData primaryCell;
+        private final CellData secondaryCell;
+
+        public SwappableCellData(BooleanProperty secondaryProperty, CellData primaryCell, CellData secondaryCell) {
+            this.secondaryProperty = secondaryProperty;
+            this.primaryCell = primaryCell;
+            this.secondaryCell = secondaryCell;
+        }
+        @Override
+        public Pos getAlignment() {
+            return secondaryProperty.get() ? secondaryCell.getAlignment() : primaryCell.getAlignment();
+        }
+        @Override
+        public String getText() {
+            return secondaryProperty.get() ? secondaryCell.getText() : primaryCell.getText();
+        }
+        @Override
+        public Object getValue() {
+            return secondaryProperty.get() ? secondaryCell.getValue() : primaryCell.getValue();
         }
     }
 }

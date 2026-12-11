@@ -20,6 +20,7 @@
 package org.applecommander.javafx.content.view;
 
 import javafx.beans.property.BooleanProperty;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToolBar;
@@ -36,7 +37,7 @@ import java.util.List;
 import java.util.Optional;
 
 /// Spreadsheet view.
-public class SpreadsheetView extends BaseSpreadsheetView {
+public class SpreadsheetView extends BaseTableView {
     private final String fileTypeText;
     private final ToolBar toolBar;
     private final String versionInformation;
@@ -103,6 +104,14 @@ public class SpreadsheetView extends BaseSpreadsheetView {
             return rows;
         }
 
+        public Pos toPos(SpreadsheetConverter.Alignment alignment) {
+            return switch (alignment) {
+                case RIGHT -> Pos.CENTER_RIGHT;
+                case CENTER -> Pos.CENTER;
+                default -> Pos.CENTER_LEFT;
+            };
+        }
+
         /// Indicates the name (and version, if applicable) of the source application.
         @Override
         public void name(String name) {
@@ -128,37 +137,43 @@ public class SpreadsheetView extends BaseSpreadsheetView {
         /// Add a cell with a number constant. `fmt` is the format string determined by the converter.
         @Override
         public void numberCell(String fmt, double value) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, String.format(fmt, value)));
+            currentRow.add(new NumberCellData(Pos.CENTER_RIGHT, fmt, value));
         }
 
         /// Add a cell with a string function and its current value.
         @Override
         public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, alignment, string, expression));
+            currentRow.add(new SwappableCellData(showFormulasProperty,
+                    new StringCellData(toPos(alignment), string),
+                    new StringCellData(toPos(alignment), expression)));
         }
 
         /// Add a cell with a date value.
         @Override
         public void dateCell(DateTimeFormatter formatter, LocalDate date) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date)));
+            currentRow.add(new LocalDateCellData(Pos.CENTER_LEFT, formatter, date));
         }
 
         /// Add a cell with a date function and its current value.
         @Override
         public void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, formatter.format(date), expression));
+            currentRow.add(new SwappableCellData(showFormulasProperty,
+                    new LocalDateCellData(Pos.CENTER_LEFT, formatter, date),
+                    new StringCellData(Pos.CENTER_LEFT, expression)));
         }
 
         /// Add a cell with a number function and its current value.
         @Override
         public void numberFormulaCell(String fmt, double value, String expression) {
-            currentRow.add(new CellData(showFormulasProperty, SpreadsheetConverter.Alignment.DEFAULT, String.format(fmt, value), expression));
+            currentRow.add(new SwappableCellData(showFormulasProperty,
+                    new NumberCellData(Pos.CENTER_RIGHT, fmt, value),
+                    new StringCellData(Pos.CENTER_LEFT, expression)));
         }
 
         /// Add a cell with a string value.
         @Override
         public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
-            currentRow.add(new CellData(showFormulasProperty, alignment, string));
+            currentRow.add(new StringCellData(toPos(alignment), string));
         }
     }
 }
