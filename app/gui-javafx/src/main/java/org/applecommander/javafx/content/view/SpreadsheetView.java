@@ -80,6 +80,7 @@ public class SpreadsheetView extends BaseTableView {
             FxUtils.showErrorDialog("Error converting spreadsheet", t);
         }
         this.versionInformation = versionInformation;
+        refresh();
     }
 
     public void exportFileAsCSV(ActionEvent event) {

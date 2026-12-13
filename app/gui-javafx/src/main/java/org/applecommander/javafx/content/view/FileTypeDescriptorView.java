@@ -32,8 +32,9 @@ public class FileTypeDescriptorView extends BaseTableView {
     public FileTypeDescriptorView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
         FileTypeDescriptorConverter converter = ConverterRepository.getFileTypeDescriptor(fileEntry).orElseThrow();
-        super(parent, "File Type", "Aux Type", "Flags", "Description");
+        super(parent);
 
+        setHeaders(List.of("File Type", "Aux Type", "Flags", "Description"));
         List<RowData> rows = new ArrayList<>();
         converter.getFileTypeDescriptors().forEach(descriptor -> {
             RowData row = new RowData();
@@ -44,6 +45,7 @@ public class FileTypeDescriptorView extends BaseTableView {
             rows.add(row);
         });
         setData(rows);
+        refresh();
     }
 
     @Override

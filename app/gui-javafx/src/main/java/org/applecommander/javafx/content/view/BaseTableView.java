@@ -37,11 +37,11 @@ import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /// Basic spreadsheet view.
 ///
@@ -50,11 +50,10 @@ public abstract class BaseTableView implements FileContentView {
     protected final FileContentWindow parent;
     private final TableView<RowData> tableView;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
-    private final String[] columnHeaders;
+    private final List<String> columnHeaders = new ArrayList<>();
 
-    public BaseTableView(FileContentWindow parent, String... columnHeaders) {
+    public BaseTableView(FileContentWindow parent) {
         this.parent = parent;
-        this.columnHeaders = columnHeaders;
         this.tableView = new TableView<>();
         this.tableView.setEditable(false);
         this.tableView.getStyleClass().add("dense");
@@ -65,7 +64,6 @@ public abstract class BaseTableView implements FileContentView {
         parent.fontSizeProperty().addListener((_, _, _) -> {
             refresh();
         });
-        refresh();
     }
 
     public void refresh() {
@@ -79,6 +77,11 @@ public abstract class BaseTableView implements FileContentView {
         this.tableView.getColumns().clear();
         addRowNumbers();
         addDataColumns();
+    }
+
+    public void setHeaders(List<String> headers) {
+        this.columnHeaders.clear();
+        this.columnHeaders.addAll(headers);
     }
 
     public void addRowNumbers() {
@@ -107,8 +110,8 @@ public abstract class BaseTableView implements FileContentView {
         final int maxCols = data.stream().mapToInt(RowData::size).max().orElse(1);
         for (int col = 0; col < maxCols; col++) {
             String title = toColumnHeader(col);
-            if (col < columnHeaders.length) {
-                title = columnHeaders[col];
+            if (col < columnHeaders.size()) {
+                title = columnHeaders.get(col);
             }
             TableColumn<RowData,String> column = new TableColumn<>(title);
             column.getStyleClass().add("centered");
@@ -158,7 +161,7 @@ public abstract class BaseTableView implements FileContentView {
     public void copy() {
         StringBuilder sb = new StringBuilder();
         if (columnHeaders != null) {
-            sb.append(Stream.of(columnHeaders).map(text -> '"' + text + '"').collect(Collectors.joining("\t")));
+            sb.append(columnHeaders.stream().map(text -> '"' + text + '"').collect(Collectors.joining("\t")));
         }
         for (RowData rowData : data) {
             boolean first = true;
@@ -308,6 +311,31 @@ public abstract class BaseTableView implements FileContentView {
         private final LocalDate value;
 
         public LocalDateCellData(Pos alignment, DateTimeFormatter formatter, LocalDate value) {
+            this.alignment = alignment;
+            this.formatter = formatter;
+            this.value = value;
+        }
+        @Override
+        public Pos getAlignment() {
+            return alignment;
+        }
+        @Override
+        public String getText() {
+            return formatter.format(value);
+        }
+        @Override
+        public Object getValue() {
+            return value;
+        }
+    }
+
+    /// Represents a formatted time cell.
+    public static class LocalTimeCellData implements CellData {
+        private final Pos alignment;
+        private final DateTimeFormatter formatter;
+        private final LocalTime value;
+
+        public LocalTimeCellData(Pos alignment, DateTimeFormatter formatter, LocalTime value) {
             this.alignment = alignment;
             this.formatter = formatter;
             this.value = value;
