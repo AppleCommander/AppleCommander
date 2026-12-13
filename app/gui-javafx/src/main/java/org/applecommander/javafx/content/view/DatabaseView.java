@@ -19,23 +19,36 @@
  */
 package org.applecommander.javafx.content.view;
 
+import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ToolBar;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.DatabaseConverter;
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.generator.DatabaseCSVGenerator;
+import org.applecommander.generator.DatabaseTABGenerator;
 import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentWindow;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class DatabaseView extends BaseTableView {
     private final DatabaseConverter converter;
     private final String databaseProductName;
     private final String fileTypeText;
+    private final ToolBar toolBar;
 
     public DatabaseView(FileContentWindow parent) {
         FileEntry fileEntry = parent.getFileEntry();
@@ -43,6 +56,14 @@ public class DatabaseView extends BaseTableView {
         this.converter = ConverterRepository.getDatabase(fileEntry).orElseThrow();
 
         super(parent);
+
+        MenuItem exportAsHTML = new MenuItem("CSV...");
+        exportAsHTML.setOnAction(this::exportFileAsCSV);
+        MenuItem exportAsPDF = new MenuItem("TAB...");
+        exportAsPDF.setOnAction(this::exportFileAsTAB);
+        MenuButton exportButton = FxUtils.createMenuButton("export-document.png", "Export");
+        exportButton.getItems().addAll(exportAsHTML, exportAsPDF);
+        this.toolBar = new ToolBar(exportButton);
 
         String databaseProductName = "";
         try {
@@ -58,12 +79,55 @@ public class DatabaseView extends BaseTableView {
         this.databaseProductName = databaseProductName;
     }
 
+    public void exportFileAsCSV(ActionEvent event) {
+        FxUtils.getExportFileName(parent.getStage(), "Export as CSV", "CSV File", "*.csv").ifPresent(file -> {
+            try {
+                DatabaseCSVGenerator generator = new DatabaseCSVGenerator();
+                converter.convert(generator);
+                Files.write(file.toPath(), generator.getCSV().getBytes());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as CSV file", e);
+            }
+        });
+    }
+
+    public void exportFileAsTAB(ActionEvent event) {
+        FxUtils.getExportFileName(parent.getStage(), "Export as TAB", "TAB File", "*.tab").ifPresent(file -> {
+            try {
+                DatabaseTABGenerator generator = new DatabaseTABGenerator();
+                converter.convert(generator);
+                Files.write(file.toPath(), generator.getTAB().getBytes());
+            } catch (IOException e) {
+                FxUtils.showErrorDialog("Error exporting as tab delimited file", e);
+            }
+        });
+    }
 
     /// Get the toggle button configuration. The `FileContentWindow` will set up the toolbar
     /// with this button. When the button is clicked, the view will be displayed.
     @Override
     public ButtonConfig getButtonConfig() {
         return new ButtonConfig(fileTypeText, "view-database.png");
+    }
+
+    /// Provide any additional toolbar items. Note that a single button can be returned
+    /// with as a `Button` but multiple buttons should be in an `HBox` or similar
+    /// container.
+    @Override
+    public Optional<Node> getAdditionalToolbarButtons() {
+        return Optional.of(toolBar);
+    }
+
+    /// Perform a copy of the contents as tab-delimited to the clipboard.
+    @Override
+    public void copy() {
+        DatabaseTABGenerator generator = new DatabaseTABGenerator();
+        converter.convert(generator);
+
+        Clipboard clipboard = Clipboard.getSystemClipboard();
+        ClipboardContent content = new ClipboardContent();
+        content.putString(generator.getTAB());
+        clipboard.setContent(content);
     }
 
     /// Additional text for the status bar.

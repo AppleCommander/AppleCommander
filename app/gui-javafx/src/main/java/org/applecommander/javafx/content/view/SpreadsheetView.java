@@ -90,7 +90,7 @@ public class SpreadsheetView extends BaseTableView {
                 converter.convert(generator);
                 Files.write(file.toPath(), generator.getCSV().getBytes());
             } catch (IOException e) {
-                FxUtils.showErrorDialog("Error exporting as PDF", e);
+                FxUtils.showErrorDialog("Error exporting as CSV file", e);
             }
         });
     }
@@ -102,7 +102,7 @@ public class SpreadsheetView extends BaseTableView {
                 converter.convert(generator);
                 Files.write(file.toPath(), generator.getTAB().getBytes());
             } catch (IOException e) {
-                FxUtils.showErrorDialog("Error exporting as PDF", e);
+                FxUtils.showErrorDialog("Error exporting as tab delimited file", e);
             }
         });
     }
