@@ -70,7 +70,9 @@ public enum ContentType {
     /// Gutenberg word processing file.
     GUTENBERG_DOCUMENT(Subtype.WORD_PROCESSOR),
     /// AppleWorks Spreadsheet ($1B ASP).
-    APPLEWORKS_SPREADSHEET(Subtype.SPREADSHEET);
+    APPLEWORKS_SPREADSHEET(Subtype.SPREADSHEET),
+    /// AppleWorks Database ($19 ADB).
+    APPLEWORKS_DATABASE(Subtype.DATABASE);
 
     public final Subtype subtype;
 
@@ -101,6 +103,8 @@ public enum ContentType {
         /// Represents a generalized word processor. Goal isn't an _exact_ replica but something really close.
         WORD_PROCESSOR,
         /// Represents a generalized spreadsheet or something that can be displayed as a spreadsheet.
-        SPREADSHEET;
+        SPREADSHEET,
+        /// Represents a generalized database.
+        DATABASE;
     }
 }
