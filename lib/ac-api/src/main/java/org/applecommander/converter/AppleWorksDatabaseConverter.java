@@ -134,7 +134,9 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
         for (int i = start; i < start+length; i++) {
             int ch = data.getUnsignedByte(i);
             num *= 10;
-            num += (ch - '0');
+            if (ch != ' ') {
+                num += (ch - '0');
+            }
         }
         return num;
     }
