@@ -23,16 +23,16 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.SelectionMode;
-import javafx.scene.control.TableCell;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
-import javafx.scene.input.Clipboard;
-import javafx.scene.input.ClipboardContent;
-import javafx.scene.input.MouseEvent;
+import javafx.scene.control.*;
+import javafx.scene.input.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.content.FileContentView;
 import org.applecommander.javafx.content.FileContentWindow;
 
@@ -48,8 +48,12 @@ import java.util.stream.Collectors;
 /// See: [Stack Overflow](https://stackoverflow.com/questions/28498921/tableview-attempting-to-make-it-behave-like-excel)
 public abstract class BaseTableView implements FileContentView {
     protected final FileContentWindow parent;
+    private final VBox content;
+    private final TextField textField;
+    private final ToolBar controlBar;
     private final TableView<RowData> tableView;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
+    private final FilteredList<RowData> filteredData = new FilteredList<>(data);
     private final List<String> columnHeaders = new ArrayList<>();
 
     public BaseTableView(FileContentWindow parent) {
@@ -57,13 +61,63 @@ public abstract class BaseTableView implements FileContentView {
         this.tableView = new TableView<>();
         this.tableView.setEditable(false);
         this.tableView.getStyleClass().add("dense");
-        this.tableView.setItems(data);
+        this.tableView.setItems(filteredData);
         this.tableView.getSelectionModel().setCellSelectionEnabled(true);
         this.tableView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+
+        Label label = new Label("Filter: ");
+        this.textField = new TextField();
+        this.textField.setOnKeyTyped(this::applyFilter);      // filter text
+        Button closeButton = FxUtils.createSmallButton("close.png", e -> hideControlBar());
+        this.controlBar = new ToolBar(label, textField, closeButton);
+        HBox.setHgrow(textField, Priority.ALWAYS);
+        hideControlBar();
+
+        this.content = new VBox(controlBar, tableView);
+        VBox.setVgrow(tableView, Priority.ALWAYS);
+        this.content.setOnKeyPressed(this::applyFilter);    // Ctrl+F
 
         parent.fontSizeProperty().addListener((_, _, _) -> {
             refresh();
         });
+    }
+
+    public void hideControlBar() {
+        this.controlBar.setVisible(false);
+        this.controlBar.setManaged(false);
+        this.filteredData.setPredicate(null);
+        this.tableView.requestFocus();
+    }
+
+    public void showControlBar() {
+        this.controlBar.setVisible(true);
+        this.controlBar.setManaged(true);
+        this.controlBar.requestFocus();
+    }
+
+    public void applyFilter(KeyEvent event) {
+        if (event.isShortcutDown() && event.getCode() == KeyCode.F) {
+            if (this.controlBar.isVisible()) {
+                hideControlBar();
+            }
+            else {
+                showControlBar();
+            }
+        }
+        else if (this.controlBar.isVisible()) {
+            this.filteredData.setPredicate(row -> {
+                final String match = this.textField.getText().toLowerCase();
+                for (CellData cell : row.cells) {
+                    if (cell.getText().toLowerCase().contains(match)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        else {
+            this.filteredData.setPredicate(null);
+        }
     }
 
     public void refresh() {
@@ -153,7 +207,7 @@ public abstract class BaseTableView implements FileContentView {
     /// Return the primary graphical `Node` representing the contents.
     @Override
     public Node getViewNode() {
-        return tableView;
+        return content;
     }
 
     /// Perform a copy of the contents as tab-delimited to the clipboard.
