@@ -199,6 +199,7 @@
     "code": "$19",
     "abbreviation": "ADB",
     "description": "AppleWorks Data Base [Upper-/lowercase in name]",
+    "contentType": "APPLEWORKS_DATABASE",
     "auxTypes": []
   },
   {
