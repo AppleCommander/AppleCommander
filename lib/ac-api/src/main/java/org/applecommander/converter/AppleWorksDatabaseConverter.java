@@ -70,14 +70,13 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
         }
 
         // First record is "standard values" and is not part of the record count
-        readRowData(data);
+        readRowData(new IgnoreEverythingRowHandler(), data);
         for (int i = 0; i < numRecords; i++) {
-            handler.row(readRowData(data));
+            readRowData(handler.newRow(), data);
         }
     }
 
-    public List<Data> readRowData(DataBuffer data) {
-        List<Data> row = new ArrayList<>();
+    public void readRowData(RowHandler handler, DataBuffer data) {
         int size = data.readUnsignedShort();
         DataBuffer record = data.readBuffer(size);
         while (record.hasRemaining()) {
@@ -90,24 +89,24 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
                         int month = readASCIICode(field, 3) + 1;
                         int day = readASCIINumber(field, 4, 2);
                         final LocalDate localDate = LocalDate.of(year, month, day);
-                        row.add(new Data(Type.DATE, localDate, DATE_FORMATTER.format(localDate)));
+                        handler.dateValue(DATE_FORMATTER, localDate);
                     }
                     case 0xd4 -> {
                         int hour = readASCIICode(field, 1);
                         int minute = readASCIINumber(field, 2, 2);
                         final LocalTime localTime = LocalTime.of(hour, minute);
-                        row.add(new Data(Type.TIME, localTime, TIME_FORMATTER.format(localTime)));
+                        handler.timeValue(TIME_FORMATTER, localTime);
                     }
                     default -> {
                         final String string = new String(field.asBytes());
-                        row.add(new Data(Type.STRING, string, string));
+                        handler.stringValue(string);
                     }
                 }
             }
             else if (control < 0x9e) {
                 int num = control - 0x80;
                 while (num-- > 0) {
-                    row.add(Data.EMPTY);
+                    handler.emptyValue();
                 }
             }
             else if (control == 0xff) {
@@ -115,7 +114,18 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
                 break;
             }
         }
-        return row;
+    }
+
+    /// This fake `RowHandler` is used to read and ignore the standard values.
+    public static class IgnoreEverythingRowHandler implements RowHandler {
+        @Override
+        public void emptyValue() {}
+        @Override
+        public void stringValue(String string) {}
+        @Override
+        public void dateValue(DateTimeFormatter formatter, LocalDate date) {}
+        @Override
+        public void timeValue(DateTimeFormatter formatter, LocalTime time) {}
     }
 
     /// Read an ASCII-encoded number. That is, read 0x35 ('5') as decimal 5.

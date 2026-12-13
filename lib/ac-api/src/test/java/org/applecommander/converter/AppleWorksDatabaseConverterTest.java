@@ -19,14 +19,13 @@
  */
 package org.applecommander.converter;
 
-import org.applecommander.converter.DatabaseConverter.Data;
-import org.applecommander.converter.DatabaseConverter.Type;
 import org.applecommander.util.DataBuffer;
 import org.applecommander.util.HexDumpUtil;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,7 +67,7 @@ public class AppleWorksDatabaseConverterTest {
                 """);
 
         final List<String> expectedHeaders = List.of("Name", "Date", "Time", "Text");
-        final List<List<DatabaseConverter.Data>> expectedRecords = List.of(
+        final List<List<CapturedValue>> expectedRecords = List.of(
             List.of(string("Joe"), date(1990, 12, 12), time(12, 0), string("Stuff goes here")),
             List.of(string("Jill"), date(1986, 1, 15), time(18, 0), string("Hi There"))
         );
@@ -82,22 +81,25 @@ public class AppleWorksDatabaseConverterTest {
         assertEquals(expectedRecords, capture.getRecords());
     }
 
-    private Data string(String value) {
-        return new Data(Type.STRING, value, value);
+    public CapturedValue string(String value) {
+        return new CapturedValue(value, value);
     }
-    private Data date(int year, int month, int day) {
-        LocalDate localDate = LocalDate.of(year, month, day);
-        return new Data(Type.DATE, localDate, AppleWorksDatabaseConverter.DATE_FORMATTER.format(localDate));
+    public CapturedValue date(int year, int month, int day) {
+        final LocalDate localDate = LocalDate.of(year, month, day);
+        return new CapturedValue(localDate, AppleWorksDatabaseConverter.DATE_FORMATTER.format(localDate));
     }
-    private Data time(int hour, int minute) {
-        LocalTime localTime = LocalTime.of(hour, minute);
-        return new Data(Type.TIME, localTime, AppleWorksDatabaseConverter.TIME_FORMATTER.format(localTime));
+    public CapturedValue time(int hour, int minute) {
+        final LocalTime localTime = LocalTime.of(hour, minute);
+        return new CapturedValue(localTime, AppleWorksDatabaseConverter.TIME_FORMATTER.format(localTime));
     }
+
+    /// This is the captured value from the conversion. Both the object value and the formatted text value.
+    public record CapturedValue(Object value, String text) {}
 
     public static class DatabaseCaptureHandler implements DatabaseConverter.EventHandler {
         private String name;
         private List<String> headers;
-        private List<List<DatabaseConverter.Data>> records = new ArrayList<>();
+        private List<List<CapturedValue>> records = new ArrayList<>();
 
         public String getName() {
             return name;
@@ -105,7 +107,7 @@ public class AppleWorksDatabaseConverterTest {
         public List<String> getHeaders() {
             return headers;
         }
-        public List<List<DatabaseConverter.Data>> getRecords() {
+        public List<List<CapturedValue>> getRecords() {
             return records;
         }
 
@@ -121,10 +123,44 @@ public class AppleWorksDatabaseConverterTest {
             this.headers = headers;
         }
 
-        /// Row of data.
+        /// Initiate a new row.
         @Override
-        public void row(List<DatabaseConverter.Data> record) {
-            records.add(record);
+        public DatabaseConverter.RowHandler newRow() {
+            List<CapturedValue> rowData = new ArrayList<>();
+            records.add(rowData);
+            return new RowCaptureHandler(rowData);
+        }
+    }
+
+    public static class RowCaptureHandler implements DatabaseConverter.RowHandler {
+        private final List<CapturedValue> rowData;
+
+        public RowCaptureHandler(List<CapturedValue> rowData) {
+            this.rowData = rowData;
+        }
+
+        /// Add an empty value.
+        @Override
+        public void emptyValue() {
+            this.rowData.add(new CapturedValue(null, null));
+        }
+
+        /// Add a value with a string value.
+        @Override
+        public void stringValue(String string) {
+            this.rowData.add(new CapturedValue(string, string));
+        }
+
+        /// Add a date value.
+        @Override
+        public void dateValue(DateTimeFormatter formatter, LocalDate date) {
+            this.rowData.add(new CapturedValue(date, formatter.format(date)));
+        }
+
+        /// Add a time value.
+        @Override
+        public void timeValue(DateTimeFormatter formatter, LocalTime time) {
+            this.rowData.add(new CapturedValue(time, formatter.format(time)));
         }
     }
 }

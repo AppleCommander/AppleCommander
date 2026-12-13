@@ -19,6 +19,9 @@
  */
 package org.applecommander.converter;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /// A generic database converter.
@@ -34,17 +37,22 @@ public interface DatabaseConverter {
         /// Column headers for each column.
         void headers(List<String> headers);
 
-        /// Row of data.
-        void row(List<Data> values);
+        /// Initiate a new row.
+        RowHandler newRow();
     }
 
-    /// Possible data types recognized.
-    enum Type {
-        EMPTY, STRING, DATE, TIME
-    }
+    /// The `RowHandler` is used to build out the contents of a row.
+    interface RowHandler {
+        /// Add an empty value.
+        void emptyValue();
 
-    /// A single value for a column in a row.
-    record Data(Type type, Object value, String text) {
-        public static final Data EMPTY = new Data(Type.EMPTY, "-", "-");
+        /// Add a value with a string value.
+        void stringValue(String string);
+
+        /// Add a date value.
+        void dateValue(DateTimeFormatter formatter, LocalDate date);
+
+        /// Add a time value.
+        void timeValue(DateTimeFormatter formatter, LocalTime time);
     }
 }
