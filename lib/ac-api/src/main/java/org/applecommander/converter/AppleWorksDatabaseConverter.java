@@ -32,8 +32,8 @@ import static org.applecommander.converter.AppleWorksCommon.makeVersionText;
 
 /// Converts an AppleWorks Database (ADB) document to a data stream.
 public class AppleWorksDatabaseConverter implements DatabaseConverter {
-    public static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    public static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
+    public static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("MMM dd yy");
+    public static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm a");
 
     private final DataBuffer data;
 
