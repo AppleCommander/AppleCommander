@@ -64,7 +64,7 @@ public class DatabaseView extends BaseTableView {
         exportAsPDF.setOnAction(this::exportFileAsTAB);
         MenuButton exportButton = FxUtils.createMenuButton("export-document.png", "Export");
         exportButton.getItems().addAll(exportAsHTML, exportAsPDF);
-        this.toolBar = new ToolBar(exportButton);
+        this.toolBar = new ToolBar(getToggleSearchBarButton(), exportButton);
 
         String databaseProductName = "";
         try {

@@ -21,6 +21,7 @@ package org.applecommander.javafx.content.view;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -50,6 +51,8 @@ public abstract class BaseTableView implements FileContentView {
     protected final FileContentWindow parent;
     private final VBox content;
     private final TextField textField;
+    private final BooleanProperty controlBarVisibleProperty = new SimpleBooleanProperty(false);
+    private final ToggleButton toggleSearchBarButton;
     private final ToolBar controlBar;
     private final TableView<RowData> tableView;
     private final ObservableList<RowData> data = FXCollections.observableArrayList();
@@ -68,10 +71,24 @@ public abstract class BaseTableView implements FileContentView {
         Label label = new Label("Filter: ");
         this.textField = new TextField();
         this.textField.setOnKeyTyped(this::applyFilter);      // filter text
-        Button closeButton = FxUtils.createSmallButton("close.png", e -> hideControlBar());
-        this.controlBar = new ToolBar(label, textField, closeButton);
+        this.controlBar = new ToolBar(label, textField);
+        this.controlBar.visibleProperty().bind(controlBarVisibleProperty);
+        this.controlBar.managedProperty().bind(controlBarVisibleProperty);
         HBox.setHgrow(textField, Priority.ALWAYS);
         hideControlBar();
+
+        this.toggleSearchBarButton = FxUtils.createOnOffButton("search.png", "search.png", "Search", e -> {});
+        this.toggleSearchBarButton.selectedProperty().addListener((_, _, newValue) -> {
+            if (newValue) {
+                showControlBar();
+            }
+            else {
+                hideControlBar();
+            }
+        });
+        this.controlBarVisibleProperty.addListener((_, _, newValue) -> {
+            toggleSearchBarButton.setSelected(newValue);
+        });
 
         this.content = new VBox(controlBar, tableView);
         VBox.setVgrow(tableView, Priority.ALWAYS);
@@ -82,29 +99,32 @@ public abstract class BaseTableView implements FileContentView {
         });
     }
 
+    public ToggleButton getToggleSearchBarButton() {
+        return toggleSearchBarButton;
+    }
+
     public void hideControlBar() {
-        this.controlBar.setVisible(false);
-        this.controlBar.setManaged(false);
+        this.controlBarVisibleProperty.setValue(false);
         this.filteredData.setPredicate(null);
         this.tableView.requestFocus();
     }
 
     public void showControlBar() {
-        this.controlBar.setVisible(true);
-        this.controlBar.setManaged(true);
-        this.controlBar.requestFocus();
+        this.controlBarVisibleProperty.setValue(true);
+        //this.controlBar.requestFocus();
+        this.textField.requestFocus();
     }
 
     public void applyFilter(KeyEvent event) {
         if (event.isShortcutDown() && event.getCode() == KeyCode.F) {
-            if (this.controlBar.isVisible()) {
+            if (this.controlBarVisibleProperty.getValue()) {
                 hideControlBar();
             }
             else {
                 showControlBar();
             }
         }
-        else if (this.controlBar.isVisible()) {
+        else if (this.controlBarVisibleProperty.getValue()) {
             this.filteredData.setPredicate(row -> {
                 final String match = this.textField.getText().toLowerCase();
                 for (CellData cell : row.cells) {
