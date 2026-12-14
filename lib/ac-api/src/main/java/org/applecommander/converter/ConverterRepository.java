@@ -86,6 +86,7 @@ public class ConverterRepository {
     public static Optional<DatabaseConverter> getDatabase(FileEntry fileEntry) {
         return switch(fileEntry.getContentType()) {
             case APPLEWORKS_DATABASE -> Optional.of(new AppleWorksDatabaseConverter(fileEntry));
+            case FILE_TYPE_DESCRIPTOR -> Optional.of(new FileTypeDescriptorConverter(fileEntry));
             default -> Optional.empty();
         };
     }

@@ -83,6 +83,12 @@ public class DatabaseTABGenerator implements DatabaseConverter.EventHandler, Dat
         this.rowData.add(string);
     }
 
+    /// Add an integer value with format string.
+    @Override
+    public void integerValue(String fmt, int value) {
+        this.rowData.add(String.format(fmt, value));
+    }
+
     /// Add a date value.
     @Override
     public void dateValue(DateTimeFormatter formatter, LocalDate date) {

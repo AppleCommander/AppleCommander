@@ -151,6 +151,12 @@ public class AppleWorksDatabaseConverterTest {
             this.rowData.add(new CapturedValue(string, string));
         }
 
+        /// Add an integer value with format string.
+        @Override
+        public void integerValue(String fmt, int value) {
+            this.rowData.add(new CapturedValue(value, String.format(fmt, value)));
+        }
+
         /// Add a date value.
         @Override
         public void dateValue(DateTimeFormatter formatter, LocalDate date) {

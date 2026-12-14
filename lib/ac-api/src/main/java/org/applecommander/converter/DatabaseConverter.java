@@ -49,6 +49,9 @@ public interface DatabaseConverter {
         /// Add a value with a string value.
         void stringValue(String string);
 
+        /// Add an integer value with format string.
+        void integerValue(String fmt, int value);
+
         /// Add a date value.
         void dateValue(DateTimeFormatter formatter, LocalDate date);
 

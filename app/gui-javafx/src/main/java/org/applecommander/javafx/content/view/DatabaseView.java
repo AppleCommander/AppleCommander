@@ -195,6 +195,12 @@ public class DatabaseView extends BaseTableView {
             this.row.add(new StringCellData(Pos.CENTER_LEFT, string));
         }
 
+        /// Add an integer value with format string.
+        @Override
+        public void integerValue(String fmt, int value) {
+            this.row.add(new IntegerCellData(Pos.CENTER_LEFT, fmt, value));
+        }
+
         /// Add a date value.
         @Override
         public void dateValue(DateTimeFormatter formatter, LocalDate date) {

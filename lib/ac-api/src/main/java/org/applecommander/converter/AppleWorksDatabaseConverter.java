@@ -123,6 +123,8 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
         @Override
         public void stringValue(String string) {}
         @Override
+        public void integerValue(String fmt, int value) {}
+        @Override
         public void dateValue(DateTimeFormatter formatter, LocalDate date) {}
         @Override
         public void timeValue(DateTimeFormatter formatter, LocalTime time) {}
