@@ -71,7 +71,11 @@ public class FileTypeDescriptorConverter implements DatabaseConverter {
         int minor = data.readUnsignedByte();
         handler.name(String.format("File Type Descriptor v%d.%02x", major, minor));
         // Relay the database structures
-        handler.headers(List.of("File Type", "Aux. Type", "Flag", "Description"));
+        handler.headers(List.of(
+                new ColumnHeader("File Type", Alignment.CENTER),
+                new ColumnHeader("Aux. Type", Alignment.CENTER),
+                new ColumnHeader("Flag", Alignment.CENTER),
+                new ColumnHeader("Description", Alignment.LEFT)));
         getFileTypeDescriptors().forEach(descriptor -> {
             RowHandler row = handler.newRow();
             row.integerValue("$%02X", descriptor.fileType());

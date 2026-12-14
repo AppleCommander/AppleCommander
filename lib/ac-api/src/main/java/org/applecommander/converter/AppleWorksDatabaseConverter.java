@@ -57,10 +57,10 @@ public class AppleWorksDatabaseConverter implements DatabaseConverter {
         int dbMinVers = header.getUnsignedByte(216);
         handler.name(makeVersionText("AppleWorks DB", dbMinVers));
 
-        List<String> categories = new ArrayList<>();
+        List<ColumnHeader> categories = new ArrayList<>();
         header.position(355);
         for (int i = 0; i < numCategories; i++) {
-            categories.add(header.readPascalString(22));
+            categories.add(new ColumnHeader(header.readPascalString(22), Alignment.DEFAULT));
         }
         handler.headers(categories);
 

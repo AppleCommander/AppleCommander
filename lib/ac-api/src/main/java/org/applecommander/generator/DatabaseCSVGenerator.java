@@ -21,6 +21,7 @@ package org.applecommander.generator;
 
 import de.siegmar.fastcsv.writer.CsvWriter;
 import org.applecommander.converter.DatabaseConverter;
+import org.applecommander.converter.DatabaseConverter.ColumnHeader;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -66,8 +67,8 @@ public class DatabaseCSVGenerator implements DatabaseConverter.EventHandler, Dat
 
     /// Column headers for each column.
     @Override
-    public void headers(List<String> headers) {
-        writer.writeRecord(headers);
+    public void headers(List<ColumnHeader> headers) {
+        writer.writeRecord(headers.stream().map(ColumnHeader::text).toList());
     }
 
     /// Initiate a new row.

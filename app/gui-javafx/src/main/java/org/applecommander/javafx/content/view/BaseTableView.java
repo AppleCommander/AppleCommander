@@ -214,7 +214,7 @@ public abstract class BaseTableView implements FileContentView {
     @Override
     public void copy() {
         StringBuilder sb = new StringBuilder();
-        if (columnHeaders != null) {
+        if (!columnHeaders.isEmpty()) {
             sb.append(columnHeaders.stream().map(text -> '"' + text + '"').collect(Collectors.joining("\t")));
         }
         for (RowData rowData : data) {

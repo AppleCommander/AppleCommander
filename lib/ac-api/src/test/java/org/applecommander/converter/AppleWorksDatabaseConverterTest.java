@@ -19,6 +19,7 @@
  */
 package org.applecommander.converter;
 
+import org.applecommander.converter.DatabaseConverter.ColumnHeader;
 import org.applecommander.util.DataBuffer;
 import org.applecommander.util.HexDumpUtil;
 import org.junit.jupiter.api.Test;
@@ -119,8 +120,8 @@ public class AppleWorksDatabaseConverterTest {
 
         /// Column headers for each column.
         @Override
-        public void headers(List<String> headers) {
-            this.headers = headers;
+        public void headers(List<ColumnHeader> headers) {
+            this.headers = headers.stream().map(ColumnHeader::text).toList();
         }
 
         /// Initiate a new row.

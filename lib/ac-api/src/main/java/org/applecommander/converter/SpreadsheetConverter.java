@@ -57,9 +57,4 @@ public interface SpreadsheetConverter {
         /// Add a cell with a date function and its current value.
         void dateFormulaCell(DateTimeFormatter formatter, LocalDate date, String expression);
     }
-
-    /// Cell alignment values.
-    enum Alignment {
-        DEFAULT, LEFT, RIGHT, CENTER;
-    }
 }

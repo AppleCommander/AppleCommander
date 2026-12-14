@@ -20,6 +20,7 @@
 package org.applecommander.generator;
 
 import org.applecommander.converter.DatabaseConverter;
+import org.applecommander.converter.DatabaseConverter.ColumnHeader;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -60,8 +61,8 @@ public class DatabaseTABGenerator implements DatabaseConverter.EventHandler, Dat
 
     /// Column headers for each column.
     @Override
-    public void headers(List<String> headers) {
-        pw.println(String.join("\t", headers));
+    public void headers(List<ColumnHeader> headers) {
+        pw.println(String.join("\t", headers.stream().map(ColumnHeader::text).toList()));
     }
 
     /// Initiate a new row.

@@ -19,6 +19,7 @@
  */
 package org.applecommander.generator;
 
+import org.applecommander.converter.Alignment;
 import org.applecommander.converter.SpreadsheetConverter;
 
 import java.time.LocalDate;
@@ -88,13 +89,13 @@ public class SpreadsheetTABGenerator implements SpreadsheetConverter.EventHandle
 
     /// Add a cell with a string value.
     @Override
-    public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
+    public void stringCell(String string, Alignment alignment) {
         printCell(string);
     }
 
     /// Add a cell with a string function and its current value.
     @Override
-    public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
+    public void stringFormulaCell(String string, Alignment alignment, String expression) {
         printCell(showFormulas ? expression : string);
     }
 
