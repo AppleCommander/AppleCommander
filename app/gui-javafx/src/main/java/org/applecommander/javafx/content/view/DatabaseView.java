@@ -29,6 +29,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.DatabaseConverter;
+import org.applecommander.converter.DatabaseConverter.ColumnHeader;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.generator.DatabaseCSVGenerator;
 import org.applecommander.generator.DatabaseTABGenerator;
@@ -63,13 +64,13 @@ public class DatabaseView extends BaseTableView {
         exportAsPDF.setOnAction(this::exportFileAsTAB);
         MenuButton exportButton = FxUtils.createMenuButton("export-document.png", "Export");
         exportButton.getItems().addAll(exportAsHTML, exportAsPDF);
-        this.toolBar = new ToolBar(exportButton);
+        this.toolBar = new ToolBar(getToggleSearchBarButton(), exportButton);
 
         String databaseProductName = "";
         try {
             DatabaseEventHandler handler = new DatabaseEventHandler();
             converter.convert(handler);
-            setHeaders(handler.getHeaders());
+            setHeaders(handler.getHeaders().stream().map(ColumnHeader::text).toList());
             setData(handler.getRows());
             databaseProductName = handler.getName();
             refresh();
@@ -139,12 +140,12 @@ public class DatabaseView extends BaseTableView {
     public static class DatabaseEventHandler implements DatabaseConverter.EventHandler {
         private final List<RowData> rows = new ArrayList<>();
         private String name;
-        private List<String> headers;
+        private List<ColumnHeader> headers;
 
         public String getName() {
             return name;
         }
-        public List<String> getHeaders() {
+        public List<ColumnHeader> getHeaders() {
             return headers;
         }
         public List<RowData> getRows() {
@@ -159,14 +160,21 @@ public class DatabaseView extends BaseTableView {
 
         /// Column headers for each column.
         @Override
-        public void headers(List<String> headers) {
+        public void headers(List<ColumnHeader> headers) {
             this.headers = headers;
         }
 
         /// Initiate a new row.
         @Override
         public DatabaseConverter.RowHandler newRow() {
-            DatabaseRowHandler handler = new DatabaseRowHandler();
+            List<Pos> alignments = new ArrayList<>();
+            if (headers != null) {
+                headers.stream()
+                       .map(ColumnHeader::alignment)
+                       .map(ViewHelper::toPos)
+                       .forEach(alignments::add);
+            }
+            DatabaseRowHandler handler = new DatabaseRowHandler(alignments);
             rows.add(handler.getRow());
             return handler;
         }
@@ -174,13 +182,25 @@ public class DatabaseView extends BaseTableView {
 
     public static class DatabaseRowHandler implements DatabaseConverter.RowHandler {
         private final RowData row;
+        private final List<Pos> alignments;
+
+        public DatabaseRowHandler(List<Pos> alignments) {
+            this.row = new RowData();
+            this.alignments = alignments;
+        }
 
         public RowData getRow() {
             return row;
         }
 
-        public DatabaseRowHandler() {
-            this.row = new RowData();
+        /// Determine the "current" column alignment. This relies on RowData *NOT* having
+        /// the current row added until the alignment has been retrieved. If we are somehow
+        /// out of sync in the alignment values, supply a default value.
+        public Pos getColumnAlignment() {
+            if (row.size() < alignments.size()) {
+                return alignments.get(row.size());
+            }
+            return Pos.CENTER_LEFT;
         }
 
         /// Add an empty value.
@@ -192,19 +212,25 @@ public class DatabaseView extends BaseTableView {
         /// Add a value with a string value.
         @Override
         public void stringValue(String string) {
-            this.row.add(new StringCellData(Pos.CENTER_LEFT, string));
+            this.row.add(new StringCellData(getColumnAlignment(), string));
+        }
+
+        /// Add an integer value with format string.
+        @Override
+        public void integerValue(String fmt, int value) {
+            this.row.add(new IntegerCellData(getColumnAlignment(), fmt, value));
         }
 
         /// Add a date value.
         @Override
         public void dateValue(DateTimeFormatter formatter, LocalDate date) {
-            this.row.add(new LocalDateCellData(Pos.CENTER_LEFT, formatter, date));
+            this.row.add(new LocalDateCellData(getColumnAlignment(), formatter, date));
         }
 
         /// Add a time value.
         @Override
         public void timeValue(DateTimeFormatter formatter, LocalTime time) {
-            this.row.add(new LocalTimeCellData(Pos.CENTER_LEFT, formatter, time));
+            this.row.add(new LocalTimeCellData(getColumnAlignment(), formatter, time));
         }
     }
 }

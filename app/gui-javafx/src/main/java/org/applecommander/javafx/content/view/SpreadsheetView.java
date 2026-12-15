@@ -29,6 +29,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToolBar;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import org.applecommander.converter.Alignment;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.converter.SpreadsheetConverter;
 import org.applecommander.filestore.FileEntry;
@@ -44,6 +45,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import static org.applecommander.javafx.content.view.ViewHelper.toPos;
 
 /// Spreadsheet view.
 public class SpreadsheetView extends BaseTableView {
@@ -158,14 +161,6 @@ public class SpreadsheetView extends BaseTableView {
             return rows;
         }
 
-        public Pos toPos(SpreadsheetConverter.Alignment alignment) {
-            return switch (alignment) {
-                case RIGHT -> Pos.CENTER_RIGHT;
-                case CENTER -> Pos.CENTER;
-                default -> Pos.CENTER_LEFT;
-            };
-        }
-
         /// Indicates the name (and version, if applicable) of the source application.
         @Override
         public void name(String name) {
@@ -196,7 +191,7 @@ public class SpreadsheetView extends BaseTableView {
 
         /// Add a cell with a string function and its current value.
         @Override
-        public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
+        public void stringFormulaCell(String string, Alignment alignment, String expression) {
             currentRow.add(new SwappableCellData(showFormulasProperty,
                     new StringCellData(toPos(alignment), string),
                     new StringCellData(toPos(alignment), expression)));
@@ -226,7 +221,7 @@ public class SpreadsheetView extends BaseTableView {
 
         /// Add a cell with a string value.
         @Override
-        public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
+        public void stringCell(String string, Alignment alignment) {
             currentRow.add(new StringCellData(toPos(alignment), string));
         }
     }

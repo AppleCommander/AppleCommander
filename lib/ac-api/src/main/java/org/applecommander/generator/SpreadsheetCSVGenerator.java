@@ -20,6 +20,7 @@
 package org.applecommander.generator;
 
 import de.siegmar.fastcsv.writer.CsvWriter;
+import org.applecommander.converter.Alignment;
 import org.applecommander.converter.SpreadsheetConverter;
 
 import java.io.IOException;
@@ -95,13 +96,13 @@ public class SpreadsheetCSVGenerator implements SpreadsheetConverter.EventHandle
 
     /// Add a cell with a string value.
     @Override
-    public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
+    public void stringCell(String string, Alignment alignment) {
         rowData.add(string);
     }
 
     /// Add a cell with a string function and its current value.
     @Override
-    public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
+    public void stringFormulaCell(String string, Alignment alignment, String expression) {
         rowData.add(showFormulas ? expression : string);
     }
 

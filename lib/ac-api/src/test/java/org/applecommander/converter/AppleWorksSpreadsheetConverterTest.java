@@ -67,33 +67,33 @@ public class AppleWorksSpreadsheetConverterTest {
         SpreadsheetCaptureHandler expected = new  SpreadsheetCaptureHandler();
         expected.setRowNumber(1);
         expected.emptyCells(2);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("A", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Roenick, Jeremy", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("(JEMs,SpellCopy)", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Biology", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("A", Alignment.DEFAULT);
+        expected.stringCell("Roenick, Jeremy", Alignment.DEFAULT);
+        expected.stringCell("(JEMs,SpellCopy)", Alignment.DEFAULT);
+        expected.stringCell("Biology", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
         expected.setRowNumber(3);
-        expected.stringCell("ID",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Student",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Grade",  SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("ID",  Alignment.DEFAULT);
+        expected.stringCell("Student",  Alignment.DEFAULT);
+        expected.stringCell("Grade",  Alignment.DEFAULT);
         expected.setRowNumber(5);
-        expected.stringCell("RW1",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Williams, Reggie",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("B",  SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("RW1",  Alignment.DEFAULT);
+        expected.stringCell("Williams, Reggie",  Alignment.DEFAULT);
+        expected.stringCell("B",  Alignment.DEFAULT);
         expected.setRowNumber(6);
-        expected.stringCell("DM1",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Mutombo, Dikembe",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("C+",  SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("DM1",  Alignment.DEFAULT);
+        expected.stringCell("Mutombo, Dikembe",  Alignment.DEFAULT);
+        expected.stringCell("C+",  Alignment.DEFAULT);
         expected.setRowNumber(7);
-        expected.stringCell("LE1",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Ellis, LaPhonso",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("C",  SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("LE1",  Alignment.DEFAULT);
+        expected.stringCell("Ellis, LaPhonso",  Alignment.DEFAULT);
+        expected.stringCell("C",  Alignment.DEFAULT);
 
         test(data, expected.getRows(), "AppleWorks SS");
     }
@@ -184,83 +184,83 @@ public class AppleWorksSpreadsheetConverterTest {
 
         SpreadsheetCaptureHandler expected = new  SpreadsheetCaptureHandler();
         expected.setRowNumber(1);
-        expected.stringCell("Place the", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell(" pointer ",  SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("in cell A", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("9.", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Use the Ditto command,", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell(" open-app", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("le-', to", SpreadsheetConverter.Alignment.LEFT);
-        expected.stringCell("-', to", SpreadsheetConverter.Alignment.LEFT);
+        expected.stringCell("Place the", Alignment.DEFAULT);
+        expected.stringCell(" pointer ",  Alignment.DEFAULT);
+        expected.stringCell("in cell A", Alignment.DEFAULT);
+        expected.stringCell("9.", Alignment.DEFAULT);
+        expected.stringCell("Use the Ditto command,", Alignment.DEFAULT);
+        expected.stringCell(" open-app", Alignment.DEFAULT);
+        expected.stringCell("le-', to", Alignment.LEFT);
+        expected.stringCell("-', to", Alignment.LEFT);
         expected.setRowNumber(2);
-        expected.stringCell("copy the ", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("label dow", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("n the wor", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("ksh", SpreadsheetConverter.Alignment.LEFT);
-        expected.stringCell("eet.", SpreadsheetConverter.Alignment.LEFT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("copy the ", Alignment.DEFAULT);
+        expected.stringCell("label dow", Alignment.DEFAULT);
+        expected.stringCell("n the wor", Alignment.DEFAULT);
+        expected.stringCell("ksh", Alignment.LEFT);
+        expected.stringCell("eet.", Alignment.LEFT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
         expected.setRowNumber(3);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
         expected.setRowNumber(4);
-        expected.stringCell("Place the", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell(" pointer ", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("on cell C", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("12 ", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("Use the Ditto command ", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("to copy t", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("he ", SpreadsheetConverter.Alignment.LEFT);
+        expected.stringCell("Place the", Alignment.DEFAULT);
+        expected.stringCell(" pointer ", Alignment.DEFAULT);
+        expected.stringCell("on cell C", Alignment.DEFAULT);
+        expected.stringCell("12 ", Alignment.DEFAULT);
+        expected.stringCell("Use the Ditto command ", Alignment.DEFAULT);
+        expected.stringCell("to copy t", Alignment.DEFAULT);
+        expected.stringCell("he ", Alignment.LEFT);
         expected.setRowNumber(5);
-        expected.stringCell("year down", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell(" the work", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("sheet. Re", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("pea", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("t the process in colum", SpreadsheetConverter.Alignment.LEFT);
-        expected.stringCell("ns D and ", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell(" E to", SpreadsheetConverter.Alignment.LEFT);
+        expected.stringCell("year down", Alignment.DEFAULT);
+        expected.stringCell(" the work", Alignment.DEFAULT);
+        expected.stringCell("sheet. Re", Alignment.DEFAULT);
+        expected.stringCell("pea", Alignment.DEFAULT);
+        expected.stringCell("t the process in colum", Alignment.LEFT);
+        expected.stringCell("ns D and ", Alignment.DEFAULT);
+        expected.stringCell(" E to", Alignment.LEFT);
         expected.setRowNumber(6);
-        expected.stringCell("see all t", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("he leap y", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("ears star", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("tin", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("g  with 1901.", SpreadsheetConverter.Alignment.LEFT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("see all t", Alignment.DEFAULT);
+        expected.stringCell("he leap y", Alignment.DEFAULT);
+        expected.stringCell("ears star", Alignment.DEFAULT);
+        expected.stringCell("tin", Alignment.DEFAULT);
+        expected.stringCell("g  with 1901.", Alignment.LEFT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
         expected.setRowNumber(7);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
-        expected.stringCell("", SpreadsheetConverter.Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
+        expected.stringCell("", Alignment.DEFAULT);
         expected.setRowNumber(8);
-        expected.stringCell("|", SpreadsheetConverter.Alignment.CENTER);
+        expected.stringCell("|", Alignment.CENTER);
         expected.emptyCell();
         expected.numberCell("%f", 1901);
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.DEFAULT, "@If(C8/4-@Int(C8/4)=0,0,\"\")");
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.CENTER, "@If(D8<>0,\"\",\"This is a Leap Year\")");
+        expected.stringFormulaCell("", Alignment.DEFAULT, "@If(C8/4-@Int(C8/4)=0,0,\"\")");
+        expected.stringFormulaCell("", Alignment.CENTER, "@If(D8<>0,\"\",\"This is a Leap Year\")");
         expected.setRowNumber(9);
         expected.emptyCells(2);
         expected.numberFormulaCell("%f", 1902, "(C8+1)");
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.DEFAULT, "@If(C9/4-@Int(C9/4)=0,0,\"\")");
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.CENTER, "@If(D9<>0,\"\",\"This is a Leap Year\")");
+        expected.stringFormulaCell("", Alignment.DEFAULT, "@If(C9/4-@Int(C9/4)=0,0,\"\")");
+        expected.stringFormulaCell("", Alignment.CENTER, "@If(D9<>0,\"\",\"This is a Leap Year\")");
         expected.setRowNumber(10);
         expected.emptyCells(2);
         expected.numberFormulaCell("%f", 1903, "(C9+1)");
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.DEFAULT, "@If(C10/4-@Int(C10/4)=0,0,\"\")");
-        expected.stringFormulaCell("", SpreadsheetConverter.Alignment.CENTER, "@If(D10<>0,\"\",\"This is a Leap Year\")");
+        expected.stringFormulaCell("", Alignment.DEFAULT, "@If(C10/4-@Int(C10/4)=0,0,\"\")");
+        expected.stringFormulaCell("", Alignment.CENTER, "@If(D10<>0,\"\",\"This is a Leap Year\")");
         expected.setRowNumber(11);
         expected.emptyCells(2);
         expected.numberFormulaCell("%f", 1904, "(C10+1)");
         expected.numberFormulaCell("%f", 0, "@If(C11/4-@Int(C11/4)=0,0,\"\")");
-        expected.stringFormulaCell("This is a Leap Year", SpreadsheetConverter.Alignment.CENTER, "@If(D11<>0,\"\",\"This is a Leap Year\")");
+        expected.stringFormulaCell("This is a Leap Year", Alignment.CENTER, "@If(D11<>0,\"\",\"This is a Leap Year\")");
 
         test(data, expected.getRows(), "AppleWorks SS");
     }
@@ -291,9 +291,9 @@ public class AppleWorksSpreadsheetConverterTest {
     /// Represents a numeric formula cell.
     public record NumberFormulaCell(String fmt, double value, String expression) implements Cell {}
     /// Represents a string (label) cell.
-    public record StringCell(String string, SpreadsheetConverter.Alignment alignment) implements Cell {}
+    public record StringCell(String string, Alignment alignment) implements Cell {}
     /// Represents a string formula cell.
-    public record StringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) implements Cell {}
+    public record StringFormulaCell(String string, Alignment alignment, String expression) implements Cell {}
     /// Represents a date cell.
     public record DateCell(DateTimeFormatter formatter, LocalDate date) implements Cell {}
     /// Represents a date formula cell.
@@ -352,7 +352,7 @@ public class AppleWorksSpreadsheetConverterTest {
 
         /// Add a cell with a string function and its current value.
         @Override
-        public void stringFormulaCell(String string, SpreadsheetConverter.Alignment alignment, String expression) {
+        public void stringFormulaCell(String string, Alignment alignment, String expression) {
             this.currentRow.cells.add(new StringFormulaCell(string, alignment, expression));
         }
 
@@ -376,7 +376,7 @@ public class AppleWorksSpreadsheetConverterTest {
 
         /// Add a cell with a string value.
         @Override
-        public void stringCell(String string, SpreadsheetConverter.Alignment alignment) {
+        public void stringCell(String string, Alignment alignment) {
             this.currentRow.cells.add(new StringCell(string, alignment));
         }
     }

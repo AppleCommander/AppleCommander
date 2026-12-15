@@ -26,7 +26,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-public class FileTypeDescriptorConverter {
+/// The `FileTypeDescriptorConverter` is a converter that both operates as a distinct converter
+/// type and which operates as a generic database converter. Depending on needs, it may be used
+/// by either or both mechanisms.
+public class FileTypeDescriptorConverter implements DatabaseConverter {
     private final DataBuffer data;
 
     public FileTypeDescriptorConverter(FileEntry fileEntry) {
@@ -57,6 +60,29 @@ public class FileTypeDescriptorConverter {
             list.add(new FileTypeDescriptor(fileType, auxType, flag, description));
         }
         return list;
+    }
+
+    /// Convert the document using the given event handler callback.
+    @Override
+    public void convert(EventHandler handler) {
+        // Read the version details
+        data.position(0);
+        int major = data.readUnsignedByte();
+        int minor = data.readUnsignedByte();
+        handler.name(String.format("File Type Descriptor v%d.%02x", major, minor));
+        // Relay the database structures
+        handler.headers(List.of(
+                new ColumnHeader("File Type", Alignment.CENTER),
+                new ColumnHeader("Aux. Type", Alignment.CENTER),
+                new ColumnHeader("Flag", Alignment.CENTER),
+                new ColumnHeader("Description", Alignment.LEFT)));
+        getFileTypeDescriptors().forEach(descriptor -> {
+            RowHandler row = handler.newRow();
+            row.integerValue("$%02X", descriptor.fileType());
+            row.integerValue("$%04X", descriptor.auxType());
+            row.integerValue("$%04X", descriptor.flags());
+            row.stringValue(descriptor.description());
+        });
     }
 
     /// An entry of the File Type Descriptor (FTD) file.

@@ -87,9 +87,6 @@ public class FileContentWindow {
             case SPREADSHEET -> addView(new SpreadsheetView(this));
             case DATABASE ->  addView(new DatabaseView(this));
         }
-        switch (fileEntry.getContentType()) {
-            case FILE_TYPE_DESCRIPTOR -> addView(new FileTypeDescriptorView(this));
-        }
         addView(new HexView(this, true));
         if (fileEntry.getResourceFork().isPresent()) {
             addView(new ResourceView(this));

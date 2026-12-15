@@ -35,11 +35,15 @@ public interface DatabaseConverter {
         void name(String name);
 
         /// Column headers for each column.
-        void headers(List<String> headers);
+        void headers(List<ColumnHeader> headers);
 
         /// Initiate a new row.
         RowHandler newRow();
     }
+
+    /// Column header definition. The assumption is that a database has a uniform alignment
+    /// for the entire column.
+    record ColumnHeader(String text, Alignment alignment) {}
 
     /// The `RowHandler` is used to build out the contents of a row.
     interface RowHandler {
@@ -48,6 +52,9 @@ public interface DatabaseConverter {
 
         /// Add a value with a string value.
         void stringValue(String string);
+
+        /// Add an integer value with format string.
+        void integerValue(String fmt, int value);
 
         /// Add a date value.
         void dateValue(DateTimeFormatter formatter, LocalDate date);
