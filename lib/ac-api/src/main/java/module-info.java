@@ -82,6 +82,7 @@ module org.applecommander.api {
              org.applecommander.archive.zip.ZipFileStoreFactory,
              org.applecommander.os.gamedos.GamedosFileStoreFactory,
              org.applecommander.os.gutenberg.GutenbergFileStoreFactory,
+             org.applecommander.os.nakedos.NakedOSFileStoreFactory,
              org.applecommander.os.pascal.PascalFileStoreFactory,
              org.applecommander.os.rdos.RDOSFileStoreFactory,
              org.applecommander.os.usdos.USDOSFileStoreFactory,

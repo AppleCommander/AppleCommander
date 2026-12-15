@@ -1,0 +1,138 @@
+/*
+ * AppleCommander - An Apple ][ image utility.
+ * Copyright (C) 2026 by Robert Greene and others
+ * robgreene at users.sourceforge.net
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+ * for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, write to the Free Software Foundation, Inc.,
+ * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+ */
+package org.applecommander.os.nakedos;
+
+import org.applecommander.capability.Capability;
+import org.applecommander.change.ChangeRegistry;
+import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.device.TrackSectorDevice.Geometry;
+import org.applecommander.filestore.Directory;
+import org.applecommander.filestore.FileStore;
+import org.applecommander.ui.DisplayColumn;
+import org.applecommander.usage.SectorBitmapUsage;
+import org.applecommander.usage.UsageType;
+import org.applecommander.util.Container;
+import org.applecommander.util.DataBuffer;
+import org.applecommander.util.InformationGroup;
+
+import java.util.List;
+import java.util.Optional;
+
+public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, NakedOSConstants {
+    private final TrackSectorDevice device;
+    private final NakedOSDirectory rootDirectory;
+    private final SectorBitmapUsage usage;
+    private DataBuffer catalog;
+
+    NakedOSFileStore(TrackSectorDevice device) {
+        this.device = device;
+        this.rootDirectory = new NakedOSDirectory(this);
+        this.usage = new SectorBitmapUsage(device.getGeometry(), this::getUsage);
+    }
+
+    public DataBuffer readCatalog() {
+        if (catalog == null) {
+            catalog = device.readRange(CATALOG_TRACK, CATALOG_FIRST_SECTOR, CATALOG_SECTOR_COUNT);
+        }
+        return catalog.slice(CATALOG_OFFSET, CATALOG_BYTES);
+    }
+
+    /// Get the usage type for the given sector.
+    public UsageType getUsage(int track, int sector) {
+        if (track == 0) {
+            if (sector == 0) {
+                return UsageType.BOOT;
+            }
+            else if (sector < CATALOG_FIRST_SECTOR) {
+                return UsageType.SYSTEM;
+            }
+            else if (sector <= CATALOG_LAST_SECTOR) {
+                return UsageType.DIRECTORY;
+            }
+        }
+        Geometry geometry = device.getGeometry();
+        int offset = geometry.calculateSectorOffset(track, sector);
+        return switch (readCatalog().getUnsignedByte(offset)) {
+            case 0xfe -> UsageType.SYSTEM;
+            case 0xff -> UsageType.FREE;
+            default -> UsageType.FILE;
+        };
+    }
+
+    /// Get the type of file store. This is a generic name, such as "RDOS 2.1" or "ShrinkIt".
+    @Override
+    public String getType() {
+        return "NakedOS";
+    }
+
+    /// The label is a mechanism to distinguish multiple file stores in a single file.
+    /// For instance, UniDOS has two file stores in the file, so it would have two
+    /// different labels such as "Disk 1" and "Disk 2".
+    @Override
+    public String getLabel() {
+        return "NakedOS";
+    }
+
+    /// All FileStores support a "root" directory that references all files.
+    @Override
+    public Directory getRootDirectory() {
+        return rootDirectory;
+    }
+
+    /// This is the path separator character.
+    @Override
+    public String getPathSeparator() {
+        return "";
+    }
+
+    /// Yields a list of columns to be used in this display mode.
+    @Override
+    public List<DisplayColumn> getDisplayColumns() {
+        return DisplayColumn.builder(NakedOSFileEntry.class)
+                .left("DF##").integer(NakedOSFileEntry::getFileNumber, "DF%02X").done()
+                .left("Len").integer(NakedOSFileEntry::getSectors, "L%02X").done()
+                .left("Name").string(NakedOSFileEntry::getName).done()
+                .right("Size").integer(NakedOSFileEntry::getSize, "%,d").done()
+                .center("Address").integer(NakedOSFileEntry::getAddress, "$%04X").done()
+                .toList();
+    }
+
+    /// Helps identify capabilities of the existing component.
+    @Override
+    public boolean can(Capability capability) {
+        return false;
+    }
+
+    /// Retrieve non-standard components.
+    @Override
+    public <T> Optional<T> get(Class<T> iface) {
+        return Container.get(iface, device, usage);
+    }
+
+    /// Get information about this component.
+    @Override
+    public List<InformationGroup> information() {
+        return InformationGroup.builder("NakedOS")
+                .item("Label").value(getLabel())
+                .item("Total Files").value(rootDirectory.getFiles().size())
+                .merge(usage)
+                .get(device);
+    }
+}

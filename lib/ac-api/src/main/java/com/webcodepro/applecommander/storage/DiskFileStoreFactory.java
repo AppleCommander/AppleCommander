@@ -20,6 +20,7 @@
 package com.webcodepro.applecommander.storage;
 
 import com.webcodepro.applecommander.storage.os.gutenberg.GutenbergFormatDisk;
+import com.webcodepro.applecommander.storage.os.nakedos.NakedosFormatDisk;
 import com.webcodepro.applecommander.storage.os.pascal.PascalFormatDisk;
 import com.webcodepro.applecommander.storage.os.rdos.RdosFormatDisk;
 import org.applecommander.filestore.FileStoreFactory;
@@ -42,6 +43,7 @@ public class DiskFileStoreFactory implements FileStoreFactory {
         context.disks.removeIf(GutenbergFormatDisk.class::isInstance);
         context.disks.removeIf(RdosFormatDisk.class::isInstance);
         context.disks.removeIf(PascalFormatDisk.class::isInstance);
+        context.disks.removeIf(NakedosFormatDisk.class::isInstance);
         //
         context.disks.forEach(disk -> {
             ctx.fileStores.add(new DiskFileStoreAdapter(disk));
