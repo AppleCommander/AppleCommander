@@ -19,14 +19,13 @@
  */
 package org.applecommander.os.nakedos;
 
+import org.applecommander.converter.NakedOSSymbolTable;
 import org.applecommander.device.Coordinate;
 import org.applecommander.device.Coordinate.TrackAndSectorCoordinate;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.device.TrackSectorDevice.Geometry;
 import org.applecommander.filestore.ContentType;
-import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileEntry;
-import org.applecommander.filestore.FileStore;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.util.DataBuffer;
 
@@ -63,7 +62,7 @@ public class NakedOSFileEntry implements FileEntry {
 
     /// The `Directory` that holds this file.
     @Override
-    public Directory getParent() {
+    public NakedOSDirectory getParent() {
         return directory;
     }
 
@@ -75,7 +74,7 @@ public class NakedOSFileEntry implements FileEntry {
 
     /// Returns the `FileStore` that this `Entry` originates from.
     @Override
-    public FileStore getFileStore() {
+    public NakedOSFileStore getFileStore() {
         return directory.getFileStore();
     }
 
@@ -88,7 +87,10 @@ public class NakedOSFileEntry implements FileEntry {
     /// Note that depending on context, this may be a computed field.
     @Override
     public String getName() {
-        return String.format("DF%02X", fileNumber);
+        return getFileStore().get(NakedOSSymbolTable.class)
+            .flatMap(st -> st.findEntry(0xdf00 + getFileNumber()))
+            .map(NakedOSSymbolTable.Entry::getSymbol)
+            .orElse(String.format("DF%02X", fileNumber));
     }
 
     public int getSectors() {
@@ -144,11 +146,11 @@ public class NakedOSFileEntry implements FileEntry {
     @Override
     public ContentType getContentType() {
         return switch(fileNumber) {
-            // Boot program is DF01 (FHELLO), address is $1800
+            // Boot program is DF01 (FHELLO), address is $1800.
             case 0x01 -> ContentType.BINARY_65C02;
-            // These are the symbol table ("FSYMTBL1" and "FSYMTBL2")
-            case 0x03,0x04 -> ContentType.UNKNOWN;  // TODO
-            // Anything else is unknown but likely an application
+            // These are the symbol table files"FSYMTBL1" and "FSYMTBL2".
+            case 0x03,0x04 -> ContentType.NAKEDOS_SYMBOL_TABLE;
+            // Anything else is unknown but likely an application.
             default -> ContentType.BINARY;
         };
     }

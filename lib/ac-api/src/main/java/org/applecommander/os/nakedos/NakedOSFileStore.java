@@ -21,9 +21,9 @@ package org.applecommander.os.nakedos;
 
 import org.applecommander.capability.Capability;
 import org.applecommander.change.ChangeRegistry;
+import org.applecommander.converter.NakedOSSymbolTable;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.device.TrackSectorDevice.Geometry;
-import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.ui.DisplayColumn;
 import org.applecommander.usage.SectorBitmapUsage;
@@ -39,12 +39,20 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     private final TrackSectorDevice device;
     private final NakedOSDirectory rootDirectory;
     private final SectorBitmapUsage usage;
+    private final NakedOSSymbolTable symbolTable;
     private DataBuffer catalog;
 
     NakedOSFileStore(TrackSectorDevice device) {
         this.device = device;
         this.rootDirectory = new NakedOSDirectory(this);
         this.usage = new SectorBitmapUsage(device.getGeometry(), this::getUsage);
+        // Figure out if we have a symbol table and set it up.
+        this.symbolTable = this.rootDirectory.getTypedFiles(NakedOSFileEntry.class)
+            .stream()
+            .filter(f -> f.getFileNumber() == 3)
+            .findFirst()
+            .map(NakedOSSymbolTable::new)
+            .orElse(null);
     }
 
     public DataBuffer readCatalog() {
@@ -92,7 +100,7 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
 
     /// All FileStores support a "root" directory that references all files.
     @Override
-    public Directory getRootDirectory() {
+    public NakedOSDirectory getRootDirectory() {
         return rootDirectory;
     }
 
@@ -123,7 +131,7 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     /// Retrieve non-standard components.
     @Override
     public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, device, usage);
+        return Container.get(iface, device, usage, symbolTable);
     }
 
     /// Get information about this component.

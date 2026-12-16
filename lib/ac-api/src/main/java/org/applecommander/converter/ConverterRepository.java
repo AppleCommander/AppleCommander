@@ -87,6 +87,10 @@ public class ConverterRepository {
         return switch(fileEntry.getContentType()) {
             case APPLEWORKS_DATABASE -> Optional.of(new AppleWorksDatabaseConverter(fileEntry));
             case FILE_TYPE_DESCRIPTOR -> Optional.of(new FileTypeDescriptorConverter(fileEntry));
+            // This is a bit special and atypical. The symbol table itself is used for file names; so the FileStore
+            // already has figured out if it is present or not. And since the symbol table doubles as a DatabaseConverter,
+            // the syntax requires us to look for the DatabaseConverter instead of the NakedOSSymbolTable.
+            case NAKEDOS_SYMBOL_TABLE -> fileEntry.getFileStore().get(DatabaseConverter.class);
             default -> Optional.empty();
         };
     }
