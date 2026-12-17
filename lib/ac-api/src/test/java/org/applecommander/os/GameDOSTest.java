@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class GameDOSTest implements GameDOSConstants {
     @Test
-    public void testGamedosExample() {
+    public void testGameDOSExample() {
         final String fullPath = "src/test/resources/disks/gamedos-example.dsk";
         Source source = Sources.create(fullPath).orElseThrow();
         FileStoreFactory.Context ctx = FileStores.inspect(source);
@@ -62,11 +62,11 @@ public class GameDOSTest implements GameDOSConstants {
                 assertTrue(found.isPresent());
             }
             else {
-                fail ("Expecting a GamedosFileEntry!");
+                fail("Expecting a GameDOSFileEntry!");
             }
         }
         else {
-            fail("Expecting a GamedosFileStore!");
+            fail("Expecting a GameDOSFileStore!");
         }
     }
 
