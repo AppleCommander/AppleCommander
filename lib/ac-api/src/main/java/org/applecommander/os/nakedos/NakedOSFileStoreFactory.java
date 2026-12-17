@@ -23,7 +23,6 @@ import org.applecommander.device.OrderedTrackSectorDevice;
 import org.applecommander.device.SectorOrder;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.filestore.ConfigurationOption;
-import org.applecommander.filestore.FileStore;
 import org.applecommander.filestore.FileStoreFactory;
 import org.applecommander.filestore.FileStoreOrganization;
 import org.applecommander.source.DataBufferSource;
@@ -86,7 +85,7 @@ public class NakedOSFileStoreFactory implements FileStoreFactory, NakedOSConstan
 
     /// Create a `FileStore` using the given configuration settings.
     @Override
-    public FileStore create(FileStoreOrganization fileStoreOrganization, Map<String,ConfigurationOption> options) {
+    public NakedOSFileStore create(FileStoreOrganization fileStoreOrganization, Map<String,ConfigurationOption> options) {
         Objects.requireNonNull(fileStoreOrganization);
         TrackSectorDevice device = fileStoreOrganization.createTrackSectorDevice().request(SectorOrder.NIBBLE);
         try (
