@@ -1,5 +1,6 @@
 package org.applecommander.converter;
 
+import org.applecommander.exception.InvalidFormatException;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.os.nakedos.NakedOSFileEntry;
 import org.applecommander.util.DataBuffer;
@@ -8,6 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/// Decode the NakedOS symbol table.
+///
+/// See:
+/// * [Symbol table encoding](https://github.com/zellyn/diskii/blob/master/supermon/supermon.go)
 public class NakedOSSymbolTable implements DatabaseConverter {
     private final DataBuffer symtbl1;
     private final DataBuffer symtbl2;
@@ -46,10 +51,10 @@ public class NakedOSSymbolTable implements DatabaseConverter {
     /// valid symbol tables. (Must be present and file size must be expected size.)
     public NakedOSSymbolTable(DataBuffer symtbl1, DataBuffer symtbl2) {
         if (symtbl1 == null || symtbl2 == null) {
-            return;
+            throw new InvalidFormatException();
         }
         else if (symtbl1.limit() != 0x1000 && symtbl2.limit() != 0x1000) {
-            return;
+            throw new InvalidFormatException();
         }
         this.symtbl1 = symtbl1;
         this.symtbl2 = symtbl2;
@@ -63,7 +68,9 @@ public class NakedOSSymbolTable implements DatabaseConverter {
             int address = 0xd000 + symtbl1.position();
             DataBuffer sym1 = symtbl1.readBuffer(5);
             DataBuffer sym2 = symtbl2.readBuffer(5);
-            this.entries.add(new Entry(address, sym1, sym2));
+            Entry entry = new Entry(address, sym1, sym2);
+            if (entry.getValue() == 0) continue;
+            this.entries.add(entry);
         }
     }
 

@@ -19,6 +19,11 @@
  */
 package org.applecommander.os.nakedos;
 
+import org.applecommander.capability.Capability;
+
+import java.util.EnumSet;
+import java.util.Set;
+
 /// Common constants for NakedOS (part of Super-Mon).
 ///
 /// See:
@@ -32,9 +37,18 @@ public interface NakedOSConstants {
     int CATALOG_FIRST_SECTOR = 9;
     /// Number of sectors needed for catalog.
     int CATALOG_SECTOR_COUNT = 3;
+    /// The last catalog sector.
     int CATALOG_LAST_SECTOR = CATALOG_FIRST_SECTOR + CATALOG_SECTOR_COUNT - 1;
     /// Size of catalog, in bytes.
     int CATALOG_BYTES = 560;
     /// Offset into raw sector data for the catalog, in bytes.
     int CATALOG_OFFSET = 0xd0;
+    /// An invalid value in the catalog.
+    int SECTOR_INVALID = 0x00;
+    /// This sector is reserved. Use for the system, boot, and catalog.
+    int SECTOR_RESERVED = 0xfe;
+    /// This sector is free.
+    int SECTOR_FREE = 0xff;
+
+    Set<Capability> CAPABILITIES = EnumSet.of(Capability.CREATE_FILES, Capability.DELETE_FILES, Capability.WRITE_FILES);
 }

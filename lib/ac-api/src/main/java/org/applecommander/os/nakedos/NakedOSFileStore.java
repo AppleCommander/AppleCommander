@@ -22,6 +22,7 @@ package org.applecommander.os.nakedos;
 import org.applecommander.capability.Capability;
 import org.applecommander.change.ChangeRegistry;
 import org.applecommander.converter.NakedOSSymbolTable;
+import org.applecommander.device.SectorOrder;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.device.TrackSectorDevice.Geometry;
 import org.applecommander.filestore.FileStore;
@@ -43,7 +44,7 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     private DataBuffer catalog;
 
     NakedOSFileStore(TrackSectorDevice device) {
-        this.device = device;
+        this.device = device.request(SectorOrder.NIBBLE);
         this.rootDirectory = new NakedOSDirectory(this);
         this.usage = new SectorBitmapUsage(device.getGeometry(), this::getUsage);
         // Figure out if we have a symbol table and set it up.
@@ -60,6 +61,19 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
             catalog = device.readRange(CATALOG_TRACK, CATALOG_FIRST_SECTOR, CATALOG_SECTOR_COUNT);
         }
         return catalog.slice(CATALOG_OFFSET, CATALOG_BYTES);
+    }
+    public void writeCatalog() {
+        if (catalog != null) {
+            // We need to be careful to write the FULL catalog sectors and not the slice that readCatalog returns!
+            device.writeRange(CATALOG_TRACK, CATALOG_FIRST_SECTOR, catalog);
+        }
+    }
+
+    void notifyChangeListeners(ChangeType changeType) {
+        switch (changeType) {
+            case DATA_UPDATED, FILE_CREATED, FILE_DELETED -> catalog = null;
+        }
+        notifyChangeListeners(new FileStoreChangeEvent(this, changeType));
     }
 
     /// Get the usage type for the given sector.
@@ -78,8 +92,8 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
         Geometry geometry = device.getGeometry();
         int offset = geometry.calculateSectorOffset(track, sector);
         return switch (readCatalog().getUnsignedByte(offset)) {
-            case 0xfe -> UsageType.SYSTEM;
-            case 0xff -> UsageType.FREE;
+            case SECTOR_RESERVED -> UsageType.SYSTEM;
+            case SECTOR_FREE -> UsageType.FREE;
             default -> UsageType.FILE;
         };
     }
@@ -125,7 +139,7 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     /// Helps identify capabilities of the existing component.
     @Override
     public boolean can(Capability capability) {
-        return false;
+        return CAPABILITIES.contains(capability);
     }
 
     /// Retrieve non-standard components.

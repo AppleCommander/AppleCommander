@@ -25,15 +25,17 @@ import org.applecommander.device.Coordinate.TrackAndSectorCoordinate;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.device.TrackSectorDevice.Geometry;
 import org.applecommander.filestore.ContentType;
-import org.applecommander.filestore.FileEntry;
+import org.applecommander.filestore.FileStore;
+import org.applecommander.filestore.WritableFileEntry;
 import org.applecommander.transfer.ProdosAttributes;
+import org.applecommander.usage.SectorAllocator;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public class NakedOSFileEntry implements FileEntry {
+public class NakedOSFileEntry implements WritableFileEntry, NakedOSConstants {
     private final NakedOSDirectory directory;
     private final TrackSectorDevice device;
     private final int fileNumber;
@@ -58,6 +60,12 @@ public class NakedOSFileEntry implements FileEntry {
             }
         }
         return sectors;
+    }
+
+    public void setUsage(int track, int sector, boolean used) {
+        DataBuffer catalog = getFileStore().readCatalog();
+        int index = device.getGeometry().calculateSectorOffset(track, sector);
+        catalog.putByte(index, used ? fileNumber : SECTOR_FREE);
     }
 
     /// The `Directory` that holds this file.
@@ -153,5 +161,26 @@ public class NakedOSFileEntry implements FileEntry {
             // Anything else is unknown but likely an application.
             default -> ContentType.BINARY;
         };
+    }
+
+    /// Allows the name of this entry to be changed.
+    @Override
+    public void setName(String name) {
+        // TODO
+        getFileStore().notifyChangeListeners(FileStore.ChangeType.ATTRIBUTES_UPDATED);
+    }
+
+    /// Store the file's data.
+    /// This does not include any metadata that may be embedded with the file.
+    @Override
+    public void setDataFork(DataBuffer data) {
+        List<TrackAndSectorCoordinate> currentSectors = getFileSectors();
+        // Due to the fact that "allocation" requires the file number, we cannot share the SectorAllocator.
+        SectorAllocator allocator = new SectorAllocator(getFileStore()::getUsage, this::setUsage, device.getGeometry());
+        int requiredSectors = device.calculateRequiredSectors(data.limit());
+        List<TrackAndSectorCoordinate> sectors = allocator.allocateSectors(requiredSectors, currentSectors);
+        device.writeList(sectors, data);
+        getFileStore().writeCatalog();
+        getFileStore().notifyChangeListeners(FileStore.ChangeType.DATA_UPDATED);
     }
 }

@@ -19,14 +19,20 @@
  */
 package org.applecommander.os.nakedos;
 
-import org.applecommander.filestore.Directory;
+import org.applecommander.exception.DirectoryFullException;
 import org.applecommander.filestore.FileEntry;
+import org.applecommander.filestore.FileStore;
+import org.applecommander.filestore.WritableDirectory;
+import org.applecommander.filestore.WritableFileEntry;
+import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-public class NakedOSDirectory implements Directory, NakedOSConstants {
+public class NakedOSDirectory implements WritableDirectory, NakedOSConstants {
     private final NakedOSFileStore fileStore;
 
     NakedOSDirectory(NakedOSFileStore fileStore) {
@@ -57,10 +63,7 @@ public class NakedOSDirectory implements Directory, NakedOSConstants {
         }
         List<FileEntry> files = new ArrayList<>();
         for (int i = 0; i < sectors.length; i++) {
-            if (i ==0 || i == 0xfe || i == 0xff) {
-                // 0x00: Illegal value
-                // 0xfe: Reserved
-                // 0xff: Free
+            if (i == SECTOR_INVALID || i == SECTOR_RESERVED || i == SECTOR_FREE) {
                 continue;
             }
             if (sectors[i] > 0) {
@@ -68,5 +71,57 @@ public class NakedOSDirectory implements Directory, NakedOSConstants {
             }
         }
         return files;
+    }
+
+    /// Create a file. By definition, any file created is a `WritableFileEntry`.
+    @Override
+    public NakedOSFileEntry createFile(String fileName) {
+        int fileNumber = 0x20;  // Completely arbitrary. But we know DF01-DF10 seem to be "reserved".
+        if (fileName.startsWith("DF") && fileName.length() == 4
+                && Character.isDigit(fileName.charAt(2)) && Character.isDigit(fileName.charAt(3))) {
+            fileNumber = Integer.parseInt(fileName.substring(2), 16);
+        }
+        else {
+            Set<Integer> fileNumbers = new HashSet<>();
+            DataBuffer catalog = fileStore.readCatalog();
+            catalog.position(0);
+            while (catalog.hasRemaining()) {
+                fileNumbers.add(catalog.readUnsignedByte());
+            }
+            while (fileNumbers.contains(fileNumber)) {
+                fileNumber++;
+                if (fileNumber >= 0xfe) {
+                    throw new DirectoryFullException();
+                }
+            }
+        }
+        NakedOSFileEntry fileEntry = new NakedOSFileEntry(this, fileNumber);
+        fileEntry.setName(fileName);
+        fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_CREATED);
+        return fileEntry;
+    }
+
+    /// Create a file given the supplied ProDOS attributes. This is expected to handle
+    /// setting all appropriate `FileEntry` attributes that align. File type should be
+    /// converted, dates applied, etc.
+    @Override
+    public WritableFileEntry createFrom(ProdosAttributes prodosAttributes) {
+        NakedOSFileEntry fileEntry = createFile(prodosAttributes.name());
+        prodosAttributes.dataFork().ifPresent(fileEntry::setDataFork);
+        return fileEntry;
+    }
+
+    /// Delete a file.
+    @Override
+    public void deleteFile(FileEntry fileEntry) {
+        NakedOSFileEntry file = (NakedOSFileEntry) fileEntry;
+        DataBuffer catalog = fileStore.readCatalog();
+        for (int i=0; i<catalog.limit(); i++) {
+            if (catalog.getUnsignedByte(i) == file.getFileNumber()) {
+                catalog.putByte(i, SECTOR_FREE);
+            }
+        }
+        fileStore.writeCatalog();
+        fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_DELETED);
     }
 }
