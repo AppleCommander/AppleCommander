@@ -17,22 +17,24 @@
  * with this program; if not, write to the Free Software Foundation, Inc.,
  * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
  */
-package org.applecommander.archive.binscii;
+package org.applecommander.usage;
 
-public interface BinsciiConstants {
-    String SENTINAL = "FiLeStArTfIlEsTaRt";
+import org.junit.jupiter.api.Test;
 
-    int OFFSET_FILESIZE = 0;
-    int OFFSET_SEGSTART = OFFSET_FILESIZE + 3;
-    int OFFSET_ACCESS = OFFSET_SEGSTART + 3;
-    int OFFSET_FILETYPE = OFFSET_ACCESS + 1;
-    int OFFSET_AUXTYPE = OFFSET_FILETYPE + 1;
-    int OFFSET_STORETYPE = OFFSET_AUXTYPE + 2;
-    int OFFSET_BLKSIZE = OFFSET_STORETYPE + 1;
-    int OFFSET_CREDATE = OFFSET_BLKSIZE + 2;
-    int OFFSET_CRETIME = OFFSET_CREDATE + 2;
-    int OFFSET_MODDATE = OFFSET_CRETIME + 2;
-    int OFFSET_MODTIME = OFFSET_MODDATE + 2;
-    int OFFSET_SEGLEN = OFFSET_MODTIME + 2;
-    int OFFSET_CRC = OFFSET_SEGLEN + 3;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class SequentialAllocatorTest {
+    @Test
+    public void test() {
+        SequentialAllocator allocator = new SequentialAllocator(10);
+        allocator.addUsed(2,4);
+        allocator.addUsed(5,6);
+
+        // Allocation:
+        //    0123456789
+        //    FFUUUUUFFF
+        assertEquals(0, allocator.find(2));
+        assertEquals(7, allocator.find(3));
+        assertEquals(-1, allocator.find(4));
+    }
 }

@@ -24,7 +24,7 @@ import org.applecommander.capability.Capability;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
-public interface GamedosConstants {
+public interface GameDOSConstants {
     byte[] MARKER = "GAMEDOS ".getBytes(StandardCharsets.UTF_8);
 
     int DIRECTORY_TRACK = 0;

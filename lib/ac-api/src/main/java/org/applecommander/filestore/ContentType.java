@@ -72,7 +72,9 @@ public enum ContentType {
     /// AppleWorks Spreadsheet ($1B ASP).
     APPLEWORKS_SPREADSHEET(Subtype.SPREADSHEET),
     /// AppleWorks Database ($19 ADB).
-    APPLEWORKS_DATABASE(Subtype.DATABASE);
+    APPLEWORKS_DATABASE(Subtype.DATABASE),
+    /// NakedOS symbol table (DF03/DF04 FSYMTBL1/FSYMTBL2).
+    NAKEDOS_SYMBOL_TABLE(Subtype.DATABASE);
 
     public final Subtype subtype;
 

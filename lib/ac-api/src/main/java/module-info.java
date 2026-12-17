@@ -1,3 +1,6 @@
+import org.applecommander.archive.binscii.BinSCIIFileStoreFactory;
+import org.applecommander.os.gamedos.GameDOSFileStoreFactory;
+
 // NOTE: In an effort to keep the module consistent, all the class names should be fully qualified and no imports.
 //       (There are some duplicative names at this time, so this keeps it consistent.)
 module org.applecommander.api {
@@ -77,11 +80,12 @@ module org.applecommander.api {
     provides org.applecommander.filestore.FileStoreFactory
         with org.applecommander.archive.aaf.AppleArchiveFormatFileStoreFactory,
              org.applecommander.archive.binaryii.BinaryIIFileStoreFactory,
-             org.applecommander.archive.binscii.BinsciiFileStoreFactory,
+                BinSCIIFileStoreFactory,
              org.applecommander.archive.shrinkit.ShrinkitFileStoreFactory,
              org.applecommander.archive.zip.ZipFileStoreFactory,
-             org.applecommander.os.gamedos.GamedosFileStoreFactory,
+                GameDOSFileStoreFactory,
              org.applecommander.os.gutenberg.GutenbergFileStoreFactory,
+             org.applecommander.os.nakedos.NakedOSFileStoreFactory,
              org.applecommander.os.pascal.PascalFileStoreFactory,
              org.applecommander.os.rdos.RDOSFileStoreFactory,
              org.applecommander.os.usdos.USDOSFileStoreFactory,

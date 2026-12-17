@@ -24,12 +24,12 @@ import org.applecommander.util.DataBuffer;
 import java.io.IOException;
 
 /// The BinSCII encode/decoder handles an individual line of data.
-public class BinsciiEncoderDecoder {
+public class BinSCIIEncoderDecoder {
 	public static final String BINSCII_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789()";
 	
 	private final String alphabet;
 	
-	public BinsciiEncoderDecoder(String alphabet) throws IOException {
+	public BinSCIIEncoderDecoder(String alphabet) throws IOException {
 		if (alphabet == null || alphabet.length() != 64) {
 			throw new IOException("Invalid alphabet -- must be 64 characters long");
 		}

@@ -17,24 +17,21 @@
  * with this program; if not, write to the Free Software Foundation, Inc.,
  * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
  */
-package org.applecommander.os;
+package org.applecommander.exception;
 
-import org.junit.jupiter.api.Test;
+public class InvalidFormatException extends RuntimeException {
+    public InvalidFormatException() {
+    }
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+    public InvalidFormatException(String fmt, Object ...args) {
+        super(String.format(fmt, args));
+    }
 
-public class SequentialAllocatorTest {
-    @Test
-    public void test() {
-        SequentialAllocator allocator = new SequentialAllocator(10);
-        allocator.addUsed(2,4);
-        allocator.addUsed(5,6);
+    public InvalidFormatException(String message, Throwable cause) {
+        super(message, cause);
+    }
 
-        // Allocation:
-        //    0123456789
-        //    FFUUUUUFFF
-        assertEquals(0, allocator.find(2));
-        assertEquals(7, allocator.find(3));
-        assertEquals(-1, allocator.find(4));
+    public InvalidFormatException(Throwable cause) {
+        super(cause);
     }
 }

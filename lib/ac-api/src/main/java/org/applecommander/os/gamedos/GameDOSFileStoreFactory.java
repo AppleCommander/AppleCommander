@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-public class GamedosFileStoreFactory implements FileStoreFactory,GamedosConstants {
+public class GameDOSFileStoreFactory implements FileStoreFactory, GameDOSConstants {
     public static final List<FileStoreOrganization> VALID_ORGANIZATIONS = List.of(
             FileStoreOrganization.DISK_16SECTOR_DO,
             FileStoreOrganization.DISK_16SECTOR_PO,
@@ -52,7 +52,7 @@ public class GamedosFileStoreFactory implements FileStoreFactory,GamedosConstant
                 .check16Sector(device -> {
                     device = device.request(SectorOrder.DOS);
                     if (check(device)) {
-                        ctx.fileStores.add(new GamedosFileStore(device));
+                        ctx.fileStores.add(new GameDOSFileStore(device));
                     }
                 });
     }
@@ -63,14 +63,14 @@ public class GamedosFileStoreFactory implements FileStoreFactory,GamedosConstant
     }
 
     @Override
-    public GamedosFileStore create(FileStoreOrganization fileStoreOrganization, Map<String,ConfigurationOption> options) {
+    public GameDOSFileStore create(FileStoreOrganization fileStoreOrganization, Map<String,ConfigurationOption> options) {
         Objects.requireNonNull(fileStoreOrganization);
         TrackSectorDevice device = fileStoreOrganization.createTrackSectorDevice().request(SectorOrder.DOS);
-        try (InputStream inputStream = GamedosFileStoreFactory.class.getResourceAsStream("/files/gamedos-track0.bin")) {
+        try (InputStream inputStream = GameDOSFileStoreFactory.class.getResourceAsStream("/files/gamedos-track0.bin")) {
             Objects.requireNonNull(inputStream);
             byte[] track0 = inputStream.readAllBytes();
             device.writeRange(0, 0, DataBuffer.wrap(track0));
-            return new GamedosFileStore(device);
+            return new GameDOSFileStore(device);
         }
         catch (IOException ex) {
             throw new UncheckedIOException(ex);

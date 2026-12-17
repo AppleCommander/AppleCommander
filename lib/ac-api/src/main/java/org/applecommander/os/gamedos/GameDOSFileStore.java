@@ -36,14 +36,14 @@ import org.applecommander.util.InformationGroup;
 import java.util.List;
 import java.util.Optional;
 
-public class GamedosFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, GamedosConstants {
+public class GameDOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, GameDOSConstants {
     private final TrackSectorDevice device;
-    private final GamedosDirectory rootDirectory;
+    private final GameDOSDirectory rootDirectory;
     private final ComputedSectorUsage usage;
 
-    GamedosFileStore(TrackSectorDevice device) {
+    GameDOSFileStore(TrackSectorDevice device) {
         this.device = device.request(SectorOrder.DOS);
-        this.rootDirectory = new GamedosDirectory(this);
+        this.rootDirectory = new GameDOSDirectory(this);
         this.usage = new ComputedSectorUsage(device.getGeometry(), this::usage);
         addChangeListener(this.usage);
     }
@@ -61,7 +61,7 @@ public class GamedosFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
             }
         }
         for (FileEntry file : getRootDirectory().getFiles()) {
-            GamedosFileEntry entry = (GamedosFileEntry) file;
+            GameDOSFileEntry entry = (GameDOSFileEntry) file;
             device.performRange(entry.getFirstTrack(), entry.getFirstSector(), entry.getSectorCount(),
                     (t,s,_) -> populator.setUsage(t, s, UsageType.FILE));
         }
@@ -95,7 +95,7 @@ public class GamedosFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     }
 
     @Override
-    public GamedosDirectory getRootDirectory() {
+    public GameDOSDirectory getRootDirectory() {
         return rootDirectory;
     }
 
@@ -106,8 +106,8 @@ public class GamedosFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
 
     @Override
     public List<DisplayColumn> getDisplayColumns() {
-        return DisplayColumn.builder(GamedosFileEntry.class)
-            .left("Type").string(GamedosFileEntry::getFiletype, GamedosFileEntry::setFiletype)
+        return DisplayColumn.builder(GameDOSFileEntry.class)
+            .left("Type").string(GameDOSFileEntry::getFiletype, GameDOSFileEntry::setFiletype)
                 .option("A", "Applesoft BASIC")
                 .option("B", "Binary")
                 .option("I", "Integer BASIC")
@@ -115,14 +115,14 @@ public class GamedosFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
                 .option("S", "System")
                 .option("T", "Text")
                 .done()
-            .left("Name").string(GamedosFileEntry::getName, GamedosFileEntry::setName)
+            .left("Name").string(GameDOSFileEntry::getName, GameDOSFileEntry::setName)
                 .editInLine().maxLength(26).done()
-            .right("Meta").integer(GamedosFileEntry::getMeta, "$%04X", GamedosFileEntry::setMeta)
+            .right("Meta").integer(GameDOSFileEntry::getMeta, "$%04X", GameDOSFileEntry::setMeta)
                 .restrictToHexValues().done()
-            .right("First Track").integer(GamedosFileEntry::getFirstTrack, "%d").mode(DisplayMode.DETAIL).done()
-            .right("First Sector").integer(GamedosFileEntry::getFirstSector, "%d").mode(DisplayMode.DETAIL).done()
-            .right("Sector Count").integer(GamedosFileEntry::getSectorCount, "%d").mode(DisplayMode.DETAIL).done()
-            .right("Size").integer(GamedosFileEntry::getSize, "%,d").done()
+            .right("First Track").integer(GameDOSFileEntry::getFirstTrack, "%d").mode(DisplayMode.DETAIL).done()
+            .right("First Sector").integer(GameDOSFileEntry::getFirstSector, "%d").mode(DisplayMode.DETAIL).done()
+            .right("Sector Count").integer(GameDOSFileEntry::getSectorCount, "%d").mode(DisplayMode.DETAIL).done()
+            .right("Size").integer(GameDOSFileEntry::getSize, "%,d").done()
             .toList();
     }
 

@@ -25,8 +25,8 @@ import org.applecommander.filestore.ContentType;
 import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.filestore.WritableFileEntry;
-import org.applecommander.os.SequentialAllocator;
 import org.applecommander.transfer.ProdosAttributes;
+import org.applecommander.usage.SequentialAllocator;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 

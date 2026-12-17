@@ -42,6 +42,12 @@ public interface Directory {
     /// Return all entries that are stored in this directory.
     List<FileEntry> getFiles();
 
+    /// Return a list of _typed_ files. Note that, to use this, the explicit `FileEntry`
+    /// type must be known, or a `ClassCastException` will be thrown.
+    default <T extends FileEntry> List<T> getTypedFiles(Class<T> type) {
+        return getFiles().stream().map(type::cast).toList();
+    }
+
     /// Filter out the `DirectoryEntry` entries in this directory.
     default List<Directory> getDirectories() {
         return getFiles().stream()

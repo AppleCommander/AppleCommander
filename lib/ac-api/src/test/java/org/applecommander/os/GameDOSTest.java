@@ -36,21 +36,21 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class GamedosTest implements GamedosConstants {
+public class GameDOSTest implements GameDOSConstants {
     @Test
-    public void testGamedosExample() {
+    public void testGameDOSExample() {
         final String fullPath = "src/test/resources/disks/gamedos-example.dsk";
         Source source = Sources.create(fullPath).orElseThrow();
         FileStoreFactory.Context ctx = FileStores.inspect(source);
         assertFalse(ctx.fileStores.isEmpty());
         assertEquals(1, ctx.fileStores.size());
         FileStore fileStore = ctx.fileStores.getFirst();
-        if (fileStore instanceof GamedosFileStore gamedos) {
+        if (fileStore instanceof GameDOSFileStore gamedos) {
             assertEquals("GAMEDOS V0.8", gamedos.getLabel());
-            GamedosDirectory directory = gamedos.getRootDirectory();
+            GameDOSDirectory directory = gamedos.getRootDirectory();
             assertEquals(1, directory.getFiles().size());
             FileEntry fileEntry = directory.getFiles().getFirst();
-            if (fileEntry instanceof GamedosFileEntry file) {
+            if (fileEntry instanceof GameDOSFileEntry file) {
                 assertEquals("T", file.getFiletype());
                 assertEquals("Test Text File", file.getName());
                 assertEquals(1, file.getFirstTrack());
@@ -62,40 +62,40 @@ public class GamedosTest implements GamedosConstants {
                 assertTrue(found.isPresent());
             }
             else {
-                fail ("Expecting a GamedosFileEntry!");
+                fail("Expecting a GameDOSFileEntry!");
             }
         }
         else {
-            fail("Expecting a GamedosFileStore!");
+            fail("Expecting a GameDOSFileStore!");
         }
     }
 
     @Test
     public void testCreateAndWrite() {
         // Create a disk
-        GamedosFileStore fileStore = FileStores.get(GamedosFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
+        GameDOSFileStore fileStore = FileStores.get(GameDOSFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
         assertNotNull(fileStore);
 
         // Get the root directory and verify there are no files
-        GamedosDirectory directory = fileStore.getRootDirectory();
+        GameDOSDirectory directory = fileStore.getRootDirectory();
         assertNotNull(directory);
         assertEquals(0, directory.getFiles().size());
 
         // Create and verify the first file.
         final byte[] textContents = "THIS IS A THE FILE DATA.".getBytes();
         final String firstFileName = "This is the FIRST file.";
-        GamedosFileEntry firstFile = createFile(directory, firstFileName, "T", textContents);
+        GameDOSFileEntry firstFile = createFile(directory, firstFileName, "T", textContents);
         verifyFile(firstFile, firstFileName, "T", 1, 0, 1, textContents);
 
         // Create and verify a second file.
         final byte[] binaryContents = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
         final String secondFileName = "This is the SECOND file.";
-        GamedosFileEntry secondFile = createFile(directory, secondFileName, "B", binaryContents);
+        GameDOSFileEntry secondFile = createFile(directory, secondFileName, "B", binaryContents);
         verifyFile(secondFile, secondFileName, "B", 1, 1, 1, binaryContents);
 
         // Read back the first file entry from the directory and then delete it.
         assertEquals(2, directory.getFiles().size());
-        GamedosFileEntry firstFileEntry = (GamedosFileEntry) directory.getFiles().getFirst();
+        GameDOSFileEntry firstFileEntry = (GameDOSFileEntry) directory.getFiles().getFirst();
         assertNotNull(firstFileEntry);
         directory.deleteFile(firstFileEntry);
         assertEquals(1, directory.getFiles().size());
@@ -103,19 +103,19 @@ public class GamedosTest implements GamedosConstants {
         // Finally, create a 3rd file and expect it to be placed where the FIRST file was.
         final byte[] thirdFile = "THIS IS THE THIRD FILE.".getBytes();
         final String thirdFileName = "This is the THIRD file.";
-        GamedosFileEntry thirdFileEntry = createFile(directory, thirdFileName, "T", thirdFile);
+        GameDOSFileEntry thirdFileEntry = createFile(directory, thirdFileName, "T", thirdFile);
         verifyFile(thirdFileEntry, thirdFileName, "T", 1, 0, 1, thirdFile);
     }
 
-    public GamedosFileEntry createFile(GamedosDirectory directory, String fileName, String fileType, byte[] dataFork) {
-        GamedosFileEntry fileEntry = directory.createFile(fileName);
+    public GameDOSFileEntry createFile(GameDOSDirectory directory, String fileName, String fileType, byte[] dataFork) {
+        GameDOSFileEntry fileEntry = directory.createFile(fileName);
         assertNotNull(fileEntry);
         fileEntry.setFiletype(fileType);
         fileEntry.setDataFork(DataBuffer.wrap(dataFork));
         return fileEntry;
     }
 
-    public void verifyFile(GamedosFileEntry fileEntry, String expectedFileName, String expectedFileType,
+    public void verifyFile(GameDOSFileEntry fileEntry, String expectedFileName, String expectedFileType,
                            int expectedFirstTrack, int expectedFirstSector, int expectedSectorCount, byte[] expectedDataFork) {
         assertEquals(expectedFileName, fileEntry.getName());
         assertEquals(expectedFileType, fileEntry.getFiletype());
@@ -129,11 +129,11 @@ public class GamedosTest implements GamedosConstants {
     @Test
     public void fillDirectoryEntries() {
         // Create a disk
-        GamedosFileStore fileStore = FileStores.get(GamedosFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
+        GameDOSFileStore fileStore = FileStores.get(GameDOSFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
         assertNotNull(fileStore);
 
         // Get the root directory
-        GamedosDirectory directory = fileStore.getRootDirectory();
+        GameDOSDirectory directory = fileStore.getRootDirectory();
         assertNotNull(directory);
 
         // Generate small files until we've filled the directory. This should not generate an error.
@@ -160,11 +160,11 @@ public class GamedosTest implements GamedosConstants {
     @Test
     public void fillDisk() {
         // Create a disk
-        GamedosFileStore fileStore = FileStores.get(GamedosFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
+        GameDOSFileStore fileStore = FileStores.get(GameDOSFileStoreFactory.class).create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
         assertNotNull(fileStore);
 
         // Get the root directory
-        GamedosDirectory directory = fileStore.getRootDirectory();
+        GameDOSDirectory directory = fileStore.getRootDirectory();
         assertNotNull(directory);
 
         // Get some useful stuff

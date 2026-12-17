@@ -74,7 +74,7 @@ public class DiskUsageView extends StackPane {
     public DiskUsageView(FileStoreWindow fileStoreWindow, ToolBar toolBar) {
         ToggleGroup listingModeGroup = new ToggleGroup();
         usageGridToggle = createToggleButton("usage-grid-view.png", "Grid", listingModeGroup, e -> selectGridView());
-        usagePieChartToggle = createToggleButton("usage-chart-view.png", "Detail", listingModeGroup, e -> selectChartView());
+        usagePieChartToggle = createToggleButton("usage-chart-view.png", "Pie", listingModeGroup, e -> selectChartView());
         HBox listingModeBox = new HBox(usageGridToggle, usagePieChartToggle);
         toolBar.getItems().add(listingModeBox);
 
