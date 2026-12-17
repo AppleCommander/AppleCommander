@@ -31,17 +31,17 @@ import org.applecommander.util.DataBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
-public class GamedosDirectory implements WritableDirectory, GamedosConstants {
-    private final GamedosFileStore fileStore;
+public class GameDOSDirectory implements WritableDirectory, GameDOSConstants {
+    private final GameDOSFileStore fileStore;
     private final TrackSectorDevice device;
 
-    GamedosDirectory(GamedosFileStore fileStore) {
+    GameDOSDirectory(GameDOSFileStore fileStore) {
         this.fileStore = fileStore;
         this.device = fileStore.get(TrackSectorDevice.class).orElseThrow();
     }
 
     @Override
-    public GamedosFileStore getFileStore() {
+    public GameDOSFileStore getFileStore() {
         return fileStore;
     }
 
@@ -55,9 +55,9 @@ public class GamedosDirectory implements WritableDirectory, GamedosConstants {
         List<FileEntry> files = new ArrayList<>();
         for (int i=0; i<DIRECTORY_SIZE; i++) {
             DataBuffer data = device.readSector(DIRECTORY_TRACK, DIRECTORY_SECTOR+i);
-            for (int offset=0; offset<data.limit(); offset+= GamedosFileEntry.ENTRY_SIZE) {
+            for (int offset=0; offset<data.limit(); offset+= GameDOSFileEntry.ENTRY_SIZE) {
                 if (data.getUnsignedByte(offset) != 0) {
-                    files.add(new GamedosFileEntry(this, DIRECTORY_SECTOR+i, offset));
+                    files.add(new GameDOSFileEntry(this, DIRECTORY_SECTOR+i, offset));
                 }
             }
         }
@@ -66,11 +66,11 @@ public class GamedosDirectory implements WritableDirectory, GamedosConstants {
 
     /// Create a file. By definition, any file created is a `WritableFileEntry`.
     @Override
-    public GamedosFileEntry createFile(String fileName) {
+    public GameDOSFileEntry createFile(String fileName) {
         for (int i=0; i<DIRECTORY_SIZE; i++) {
             DataBuffer data = device.readSector(DIRECTORY_TRACK, DIRECTORY_SECTOR+i);
-            for (int offset=0; offset<data.limit(); offset+= GamedosFileEntry.ENTRY_SIZE) {
-                GamedosFileEntry fileEntry = new GamedosFileEntry(this, DIRECTORY_SECTOR+i, offset);
+            for (int offset=0; offset<data.limit(); offset+= GameDOSFileEntry.ENTRY_SIZE) {
+                GameDOSFileEntry fileEntry = new GameDOSFileEntry(this, DIRECTORY_SECTOR+i, offset);
                 if (data.getUnsignedByte(offset) == 0) {
                     fileEntry.setName(fileName);
                     fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_CREATED);
@@ -88,8 +88,8 @@ public class GamedosDirectory implements WritableDirectory, GamedosConstants {
     /// setting all appropriate `FileEntry` attributes that align. File type should be
     /// converted, dates applied, etc.
     @Override
-    public GamedosFileEntry createFrom(ProdosAttributes prodosAttributes) {
-        GamedosFileEntry fileEntry = createFile(prodosAttributes.name());
+    public GameDOSFileEntry createFrom(ProdosAttributes prodosAttributes) {
+        GameDOSFileEntry fileEntry = createFile(prodosAttributes.name());
         fileEntry.setMeta(prodosAttributes.auxType());
         String fileType = switch (prodosAttributes.fileType()) {
             case ProdosAttributes.BAS -> {
@@ -110,7 +110,7 @@ public class GamedosDirectory implements WritableDirectory, GamedosConstants {
     /// Delete a file.
     @Override
     public void deleteFile(FileEntry fileEntry) {
-        GamedosFileEntry file = (GamedosFileEntry) fileEntry;
+        GameDOSFileEntry file = (GameDOSFileEntry) fileEntry;
         // Just need to reset the file type to $00.
         file.modifyEntry(data -> data.putByte(0,0));
         fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_DELETED);

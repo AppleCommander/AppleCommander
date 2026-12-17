@@ -3,7 +3,7 @@ org.applecommander.archive.binaryii.BinaryIIFileStoreFactory
 org.applecommander.archive.binscii.BinSCIIFileStoreFactory
 org.applecommander.archive.shrinkit.ShrinkitFileStoreFactory
 org.applecommander.archive.zip.ZipFileStoreFactory
-org.applecommander.os.gamedos.GamedosFileStoreFactory
+org.applecommander.os.gamedos.GameDOSFileStoreFactory
 org.applecommander.os.gutenberg.GutenbergFileStoreFactory
 org.applecommander.os.nakedos.NakedOSFileStoreFactory
 org.applecommander.os.pascal.PascalFileStoreFactory

@@ -34,13 +34,13 @@ import org.applecommander.util.DataBuffer;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-public class GamedosFileEntry implements WritableFileEntry, GamedosConstants {
-    private final GamedosDirectory directory;
+public class GameDOSFileEntry implements WritableFileEntry, GameDOSConstants {
+    private final GameDOSDirectory directory;
     private final TrackSectorDevice device;
     private final int sector;
     private final int offset;
 
-    GamedosFileEntry(GamedosDirectory directory, int sector, int offset) {
+    GameDOSFileEntry(GameDOSDirectory directory, int sector, int offset) {
         this.directory = directory;
         this.sector = sector;
         this.offset = offset;
@@ -51,7 +51,7 @@ public class GamedosFileEntry implements WritableFileEntry, GamedosConstants {
         return device.readSector(DIRECTORY_TRACK, sector).slice(offset, ENTRY_SIZE);
     }
     public void modifyEntry(Consumer<DataBuffer> consumer) {
-        DataBuffer sectorData = device.readSector(GamedosDirectory.DIRECTORY_TRACK, sector);
+        DataBuffer sectorData = device.readSector(GameDOSDirectory.DIRECTORY_TRACK, sector);
         DataBuffer entryData = sectorData.slice(offset, ENTRY_SIZE);
         consumer.accept(entryData);
         device.writeSector(DIRECTORY_TRACK, sector, sectorData);
@@ -134,7 +134,7 @@ public class GamedosFileEntry implements WritableFileEntry, GamedosConstants {
         SequentialAllocator allocator = new SequentialAllocator(geometry.sectorsPerDisk());
         allocator.addUsedByLength(0, geometry.sectorsPerTrack());   // Track 0
         getParent().getFiles().forEach(file -> {
-            GamedosFileEntry entry = (GamedosFileEntry) file;
+            GameDOSFileEntry entry = (GameDOSFileEntry) file;
             if (entry.sector != this.sector || entry.offset != this.offset) {
                 int sectorOffset = geometry.calculateSectorOffset(entry.getFirstTrack(), entry.getFirstSector());
                 allocator.addUsedByLength(sectorOffset, entry.getSectorCount());
