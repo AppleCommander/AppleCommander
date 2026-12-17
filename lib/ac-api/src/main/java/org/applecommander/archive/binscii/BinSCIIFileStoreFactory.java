@@ -21,7 +21,7 @@ package org.applecommander.archive.binscii;
 
 import org.applecommander.filestore.FileStoreFactory;
 
-public class BinsciiFileStoreFactory implements FileStoreFactory, BinsciiConstants {
+public class BinSCIIFileStoreFactory implements FileStoreFactory, BinSCIIConstants {
     @Override
     public String getName() {
         return "BinSCII (*.bsc)";
@@ -31,7 +31,7 @@ public class BinsciiFileStoreFactory implements FileStoreFactory, BinsciiConstan
     public void inspect(Context ctx) {
         // Verify we have the FiLeStArTfIlEsTaRt (not perfect but good enough)
         if (ctx.source.readAllBytes().scan(SENTINAL.getBytes(), 0).isPresent()) {
-            ctx.fileStores.add(new BinsciiFileStore(ctx.source));
+            ctx.fileStores.add(new BinSCIIFileStore(ctx.source));
         }
     }
 }

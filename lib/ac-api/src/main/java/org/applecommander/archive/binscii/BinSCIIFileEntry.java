@@ -33,14 +33,14 @@ import java.util.Date;
 import java.util.Objects;
 import java.util.Optional;
 
-public class BinsciiFileEntry implements FileEntry, BinsciiConstants {
-    private final BinsciiFileStore fileStore;
+public class BinSCIIFileEntry implements FileEntry, BinSCIIConstants {
+    private final BinSCIIFileStore fileStore;
     private final String name;
     private final DataBuffer header;
     private final DataBuffer filedata;
     private final boolean checksumMatches;
 
-    public BinsciiFileEntry(BinsciiFileStore fileStore, String name, DataBuffer header, DataBuffer filedata) {
+    public BinSCIIFileEntry(BinSCIIFileStore fileStore, String name, DataBuffer header, DataBuffer filedata) {
         Objects.requireNonNull(fileStore);
         Objects.requireNonNull(name);
         Objects.requireNonNull(header);

@@ -38,26 +38,26 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-public class BinsciiFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, BinsciiConstants {
+public class BinSCIIFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, BinSCIIConstants {
     private final Source source;
     private final List<FileEntry> files;
 
-    public BinsciiFileStore(Source source) {
+    public BinSCIIFileStore(Source source) {
         Objects.requireNonNull(source);
         this.source = source;
 
-        BinsciiFileEntry fileEntry = readContents();
+        BinSCIIFileEntry fileEntry = readContents();
         this.files = List.of(fileEntry);
     }
 
-    private BinsciiFileEntry readContents() {
+    private BinSCIIFileEntry readContents() {
         try (
             ByteArrayInputStream is = new ByteArrayInputStream(source.readAllBytes().asBytes());
             InputStreamReader isreader = new InputStreamReader(is);
             BufferedReader reader = new BufferedReader(isreader);
         ) {
             FileState state = FileState.SEEKING;
-            BinsciiEncoderDecoder binscii = null;
+            BinSCIIEncoderDecoder binscii = null;
             String name = null;
             DataBuffer header = null;
             DataBuffer filedata = null;
@@ -75,7 +75,7 @@ public class BinsciiFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
                         }
                     }
                     case ALPHABET -> {
-                        binscii = new BinsciiEncoderDecoder(line);
+                        binscii = new BinSCIIEncoderDecoder(line);
                         state = FileState.HEADER;
                     }
                     case HEADER -> {
@@ -109,7 +109,7 @@ public class BinsciiFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
                                 throw new IOException("CRC mismatch");
                             }
                             if (bytesToRead == 0) {
-                                return new BinsciiFileEntry(this, name, header, filedata);
+                                return new BinSCIIFileEntry(this, name, header, filedata);
                             }
                         } else {
                             state = FileState.SEEKING;
@@ -156,18 +156,18 @@ public class BinsciiFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     /// Yields a list of columns to be used in this display mode.
     @Override
     public List<DisplayColumn> getDisplayColumns() {
-        return DisplayColumn.builder(BinsciiFileEntry.class)
-                .left("Name").string(BinsciiFileEntry::getName).done()
-                .right("Size").integer(BinsciiFileEntry::getSize, "%,d").done()
-                .center("Access").string(BinsciiFileEntry::getAccessText).done()
-                .center("File Type").string(BinsciiFileEntry::getFileTypeText).done()
-                .right("Aux. Type").integer(BinsciiFileEntry::getAuxType, "$%04X").done()
-                .right("Blocks").integer(BinsciiFileEntry::getTotalBlocks, "%,d").done()
-                .center("Created").dateAndTime(BinsciiFileEntry::getCreated).done()
-                .center("Modified").dateAndTime(BinsciiFileEntry::getModified).done()
-                .left("Storage Type").string(BinsciiFileEntry::getStorageTypeText).mode(DisplayMode.DETAIL).done()
-                .right("CRC").integer(BinsciiFileEntry::getChecksum, "$%04X").mode(DisplayMode.DETAIL).done()
-                .center("CRC Valid?").yesNo(BinsciiFileEntry::checksumMatches).mode(DisplayMode.DETAIL).done()
+        return DisplayColumn.builder(BinSCIIFileEntry.class)
+                .left("Name").string(BinSCIIFileEntry::getName).done()
+                .right("Size").integer(BinSCIIFileEntry::getSize, "%,d").done()
+                .center("Access").string(BinSCIIFileEntry::getAccessText).done()
+                .center("File Type").string(BinSCIIFileEntry::getFileTypeText).done()
+                .right("Aux. Type").integer(BinSCIIFileEntry::getAuxType, "$%04X").done()
+                .right("Blocks").integer(BinSCIIFileEntry::getTotalBlocks, "%,d").done()
+                .center("Created").dateAndTime(BinSCIIFileEntry::getCreated).done()
+                .center("Modified").dateAndTime(BinSCIIFileEntry::getModified).done()
+                .left("Storage Type").string(BinSCIIFileEntry::getStorageTypeText).mode(DisplayMode.DETAIL).done()
+                .right("CRC").integer(BinSCIIFileEntry::getChecksum, "$%04X").mode(DisplayMode.DETAIL).done()
+                .center("CRC Valid?").yesNo(BinSCIIFileEntry::checksumMatches).mode(DisplayMode.DETAIL).done()
                 .toList();
     }
 

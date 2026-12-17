@@ -19,7 +19,7 @@
  */
 package org.applecommander.archive.binscii;
 
-public interface BinsciiConstants {
+public interface BinSCIIConstants {
     String SENTINAL = "FiLeStArTfIlEsTaRt";
 
     int OFFSET_FILESIZE = 0;

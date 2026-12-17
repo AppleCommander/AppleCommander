@@ -19,7 +19,7 @@
  */
 package org.applecommander.binscii;
 
-import org.applecommander.archive.binscii.BinsciiEncoderDecoder;
+import org.applecommander.archive.binscii.BinSCIIEncoderDecoder;
 import org.applecommander.util.DataBuffer;
 import org.junit.jupiter.api.Test;
 
@@ -28,20 +28,20 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class BinsciiEncoderDecoderTest {
+public class BinSCIIEncoderDecoderTest {
 	private final DataBuffer sampleInput = DataBuffer.wrap(0b00110010, 0b00000000, 0b00000000);
 	private final String sampleOutput = "AAgM";
 
 	@Test
 	public void testEncode() throws IOException {
-		BinsciiEncoderDecoder binscii = new BinsciiEncoderDecoder(BinsciiEncoderDecoder.BINSCII_ALPHABET);
+		BinSCIIEncoderDecoder binscii = new BinSCIIEncoderDecoder(BinSCIIEncoderDecoder.BINSCII_ALPHABET);
 		String result = binscii.encode(sampleInput);
 		assertEquals(sampleOutput, result);
 	}
 	
 	@Test
 	public void testDecode() throws IOException {
-		BinsciiEncoderDecoder binscii = new BinsciiEncoderDecoder(BinsciiEncoderDecoder.BINSCII_ALPHABET);
+		BinSCIIEncoderDecoder binscii = new BinSCIIEncoderDecoder(BinSCIIEncoderDecoder.BINSCII_ALPHABET);
 		DataBuffer original = binscii.decode(sampleOutput);
 		assertArrayEquals(sampleInput.asBytes(), original.asBytes());
 	}
