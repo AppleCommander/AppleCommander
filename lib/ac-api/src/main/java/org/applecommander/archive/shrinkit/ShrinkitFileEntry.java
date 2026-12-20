@@ -29,7 +29,6 @@ import org.applecommander.shrinkit.ThreadKind;
 import org.applecommander.shrinkit.ThreadRecord;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.ui.ProdosUtils;
-import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 import org.applecommander.util.FileMagic;
 
@@ -183,10 +182,5 @@ public class ShrinkitFileEntry implements FileEntry {
             contentType = FileMagic.identifyContentType(getName());
         }
         return contentType;
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, headerBlock);
     }
 }

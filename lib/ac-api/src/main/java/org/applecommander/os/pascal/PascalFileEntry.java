@@ -27,12 +27,10 @@ import org.applecommander.filestore.FileStore;
 import org.applecommander.filestore.WritableFileEntry;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.usage.SequentialAllocator;
-import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 
 import java.util.Date;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public class PascalFileEntry implements WritableFileEntry, PascalConstants {
@@ -240,10 +238,5 @@ public class PascalFileEntry implements WritableFileEntry, PascalConstants {
             case "CODE" -> ContentType.PASCAL_CODEFILE;
             default -> ContentType.UNKNOWN;
         };
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, device);
     }
 }

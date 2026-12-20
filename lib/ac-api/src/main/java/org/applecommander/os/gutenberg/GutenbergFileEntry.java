@@ -31,7 +31,6 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 public class GutenbergFileEntry implements FileEntry, GutenbergConstants {
     private final GutenbergDirectory parent;
@@ -162,11 +161,5 @@ public class GutenbergFileEntry implements FileEntry, GutenbergConstants {
             case "L", " " -> ContentType.GUTENBERG_DOCUMENT;
             default -> ContentType.UNKNOWN;
         };
-    }
-
-    /// Retrieve non-standard components.
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Optional.empty();
     }
 }

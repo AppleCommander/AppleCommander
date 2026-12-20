@@ -67,4 +67,12 @@ public interface FileEntry extends Container {
     default ContentType getContentType() {
         return ContentType.UNKNOWN;
     }
+
+    /// Retrieve non-standard components.
+    /// In the case of a `FileEntry` this is used for `Directory` discovery.
+    /// Since most `FileStore`s do not have directories, a default implementation is provided.
+    @Override
+    default <T> Optional<T> get(Class<T> iface) {
+        return Optional.empty();
+    }
 }

@@ -25,7 +25,6 @@ import org.applecommander.filestore.FileStore;
 import org.applecommander.filestore.WritableFileEntry;
 import org.applecommander.source.Source;
 import org.applecommander.transfer.ProdosAttributes;
-import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 import org.applecommander.util.FileMagic;
 
@@ -33,7 +32,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.attribute.FileTime;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -210,10 +208,5 @@ public class ZipFileEntry implements WritableFileEntry {
     @Override
     public ContentType getContentType() {
         return FileMagic.identifyContentType(getName());
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, fileStore, entry);
     }
 }

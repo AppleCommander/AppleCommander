@@ -33,7 +33,6 @@ import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public class NakedOSFileEntry implements WritableFileEntry, NakedOSConstants {
     private final NakedOSDirectory directory;
@@ -142,12 +141,6 @@ public class NakedOSFileEntry implements WritableFileEntry, NakedOSConstants {
                 .name(getName())
                 .dataFork(getDataFork())
                 .get();
-    }
-
-    /// Retrieve non-standard components.
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Optional.empty();
     }
 
     /// Return the type of content, if known. It should never return null; use UNKNOWN if not known.

@@ -24,11 +24,9 @@ import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.transfer.ProdosAttributes;
-import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 
 import java.util.Objects;
-import java.util.Optional;
 
 public class AppleArchiveFormatFileEntry implements FileEntry {
     private final AppleArchiveFormatFileStore fileStore;
@@ -111,10 +109,5 @@ public class AppleArchiveFormatFileEntry implements FileEntry {
     /// @see ContentType
     public ContentType getContentType() {
         return ContentType.LOW_ASCII;
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, fileStore);
     }
 }

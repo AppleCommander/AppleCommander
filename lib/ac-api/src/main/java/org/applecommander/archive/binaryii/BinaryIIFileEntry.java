@@ -31,7 +31,6 @@ import org.applecommander.util.FileMagic;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 
 public class BinaryIIFileEntry implements FileEntry, BinaryIIConstants {
     private final BinaryIIFileStore fileStore;
@@ -197,10 +196,5 @@ public class BinaryIIFileEntry implements FileEntry, BinaryIIConstants {
             contentType = FileMagic.identifyContentType(getName());
         }
         return contentType;
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Optional.empty();
     }
 }

@@ -31,7 +31,6 @@ import org.applecommander.util.FileMagic;
 
 import java.util.Date;
 import java.util.Objects;
-import java.util.Optional;
 
 public class BinSCIIFileEntry implements FileEntry, BinSCIIConstants {
     private final BinSCIIFileStore fileStore;
@@ -158,10 +157,5 @@ public class BinSCIIFileEntry implements FileEntry, BinSCIIConstants {
                 .modification(getModified())
                 .size(getSize())
                 .get();
-    }
-
-    @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Optional.empty();
     }
 }
