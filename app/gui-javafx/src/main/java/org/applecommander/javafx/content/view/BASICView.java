@@ -61,9 +61,14 @@ public class BASICView extends NavigableTextView {
             // We can get called during construction, skip those calls.
             return;
         }
-        boolean prettyPrint = basicFormatButton.isSelected();
-        BASICEventHandler handler = new BASICEventHandler(builder, prettyPrint);
-        converter.generate(handler);
+        try {
+            boolean prettyPrint = basicFormatButton.isSelected();
+            BASICEventHandler handler = new BASICEventHandler(builder, prettyPrint);
+            converter.generate(handler);
+        } catch (Throwable t) {
+            FxUtils.showErrorDialog("Unable to decode BASIC program", t);
+            builder.addText("\nUnable to decode BASIC program\n\n%s", t.getMessage());
+        }
     }
 
     public static class BASICEventHandler implements BASICConverter.EventHandler {
