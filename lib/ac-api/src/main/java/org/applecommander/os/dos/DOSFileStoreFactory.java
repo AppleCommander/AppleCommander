@@ -26,11 +26,9 @@ import org.applecommander.filestore.FileStoreFactory;
 import org.applecommander.util.DataBuffer;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.applecommander.os.dos.DOSHelper.ContinuationFlag;
-import static org.applecommander.os.dos.DOSHelper.followCatalog;
+import static org.applecommander.os.dos.DOSLinkFollower.ContinuationFlag;
 
 public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
     /// The name of this factory. Usually the name and file extensions.
@@ -78,7 +76,7 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
 
     public int check(TrackSectorDevice device) {
         for (int track = 3; track < device.getGeometry().tracksOnDisk(); track++) {
-            if (checkVTOC(device, track)) {
+            if (checkVTOC(device,track)) {
                 return track;
             }
         }
@@ -93,7 +91,7 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
         int sectorsPerTrack = vtoc.getUnsignedByte(0x35);
         if (nextSector == 0 && nextTrack != 0) {
             // Some folks "hid" the catalog by setting the pointer to T17,S0 - try and adjust
-            nextSector = sectorsPerTrack-1;
+            nextSector = sectorsPerTrack - 1;
         }
         if (nextSector != 0 && nextTrack == 0) {
             // Some folks zeroed out the next track field, so try the same as VTOC (T17)
@@ -108,39 +106,40 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
                 && sectorsPerTrack > 10             // expect sensible...
                 && sectorsPerTrack <= 32;           // ... sectors per disk
         if (!good) return false;
-        // Scan the catalog
+        return checkCatalog(device, nextTrack, nextSector);
+    }
+
+    // Scan the catalog
+    public boolean checkCatalog(TrackSectorDevice device, final int nextTrack, final int nextSector) {
         AtomicInteger errorCount = new AtomicInteger();
-        AtomicBoolean ignoreFiles = new AtomicBoolean();
-        followCatalog(nextTrack, nextSector, device, (t,s) -> {
-            DataBuffer catalog = device.readSector(t, s);
+        DOSLinkFollower follower = new DOSLinkFollower(device);
+        follower.follow(nextTrack, nextSector, (t,s,data) -> {
             // Grand assumption: Next sector is current sector - 1:
-            if (catalog.getUnsignedByte(CATALOG_NEXT_SECTOR) != s-1) {
+            if (data.getUnsignedByte(NEXT_SECTOR) != s-1) {
                 errorCount.incrementAndGet();
                 return ContinuationFlag.FINISH;
             }
-            catalog.position(CATALOG_FIRST_ENTRY);
-            while (catalog.hasRemaining()) {
-                DataBuffer entry = catalog.readBuffer(ENTRY_LENGTH);
+            data.position(CATALOG_FIRST_ENTRY);
+            while (data.hasRemaining()) {
+                DataBuffer entry = data.readBuffer(ENTRY_LENGTH);
                 int tsTrack = entry.getUnsignedByte(ENTRY_TS_TRACK);
                 int tsSector = entry.getUnsignedByte(ENTRY_TS_SECTOR);
                 if (tsTrack == 0) {
                     // We're done. DOS does not read past this point, so it's pointless to continue looking for
                     // a file.
-                    ignoreFiles.set(true);
+                    return ContinuationFlag.FINISH;
                 }
-                if (!ignoreFiles.get()) {
-                    if (tsTrack == 0xff) {
-                        // Skip deleted files
-                        continue;
-                    }
-                    // Allow potentially bad T/S if the file size is 0.
-                    int sectorSize = entry.getUnsignedShort(ENTRY_SECTORS);
-                    if (sectorSize == 0) continue;
-                    // Otherwise expect things to be legit.
-                    if (!device.getGeometry().isValid(tsTrack, tsSector)) {
-                        errorCount.incrementAndGet();
-                        return ContinuationFlag.FINISH;
-                    }
+                if (tsTrack == 0xff) {
+                    // Skip deleted files
+                    continue;
+                }
+                // Allow potentially bad T/S if the file size is 0.
+                int sectorSize = entry.getUnsignedShort(ENTRY_SECTORS);
+                if (sectorSize == 0) continue;
+                // Otherwise expect things to be legit.
+                if (!device.getGeometry().isValid(tsTrack, tsSector)) {
+                    errorCount.incrementAndGet();
+                    return ContinuationFlag.FINISH;
                 }
             }
             return ContinuationFlag.CONTINUE;

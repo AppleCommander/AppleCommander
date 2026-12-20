@@ -22,13 +22,16 @@ package org.applecommander.os.dos;
 import org.applecommander.device.Coordinate;
 import org.applecommander.device.Coordinate.TrackAndSectorCoordinate;
 import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.filestore.ContentType;
 import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.util.DataBuffer;
 
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class DOSFileEntry implements FileEntry, DOSConstants {
     private final DOSDirectory parent;
@@ -105,6 +108,9 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
     }
 
     /// Return the number of sectors in this file. Only the low byte is returned, just like DOS.
+    /// Note that in "The DOS Manual", page 130, it indicates the sector count is 2 bytes and yet
+    /// that it is "MOD 256". However, in the "DOS Programmer's Manual", the sector count is noted
+    /// as 1 byte (also "MOD 256") with the last byte the "terminator (0)".
     public int getSectors() {
         return readEntry().getUnsignedByte(ENTRY_SECTORS);
     }
@@ -113,14 +119,95 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
     /// It may be approximate (based off a sector count, for instance).
     @Override
     public long getSize() {
+        DataBuffer firstSector = readFirstDataSector();
+        return switch (getFileType()) {
+            case "A", "I" -> firstSector.getUnsignedShort(0);
+            case "B" -> firstSector.getUnsignedShort(2);
+            default -> (long) getSectors() * TrackSectorDevice.SECTOR_SIZE;
+        };
+    }
+
+    /// Returns the starting address of this file, or 0 if N/A.
+    public int getAddress() {
+        if ("B".equals(getFileType())) {
+            DataBuffer firstSector = readFirstDataSector();
+            return firstSector.getUnsignedShort(0);
+        }
         return 0;
+    }
+
+    /// Read the designated number of sectors.
+    public List<TrackAndSectorCoordinate> getDataSectors() {
+        if (isDeleted()) {
+            return Collections.emptyList();
+        }
+        List<TrackAndSectorCoordinate> result = new ArrayList<>();
+        DOSLinkFollower follower = new DOSLinkFollower(device);
+        TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
+        follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
+            // Figure out how much to read. This (hopefully) accounts for the "sparse" random-access text files.
+            int offset = 0x100 - 2;
+            if (data.getUnsignedByte(NEXT_TRACK) != 0) {
+                while (offset > TS_FIRST_PAIR && data.getUnsignedByte(offset) == 0) {
+                    offset -= 2;
+                }
+            }
+            for (int i=TS_FIRST_PAIR; i<offset; i+=2) {
+                int track = data.getUnsignedByte(i);
+                int sector = data.getUnsignedByte(i+1);
+                result.add(Coordinate.trackAndSector(track, sector));
+            }
+            return DOSLinkFollower.ContinuationFlag.CONTINUE;
+        });
+        return result;
+    }
+
+    /// Utility method to grab the first sectors. Used by A, I, and B types.
+    public DataBuffer readFirstDataSector() {
+        if (isDeleted()) {
+            return DataBuffer.create(TrackSectorDevice.SECTOR_SIZE);
+        }
+        List<TrackAndSectorCoordinate> result = new ArrayList<>();
+        DOSLinkFollower follower = new DOSLinkFollower(device);
+        TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
+        follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
+            for (int i=TS_FIRST_PAIR; i<TrackSectorDevice.SECTOR_SIZE; i+=2) {
+                int track = data.getUnsignedByte(i);
+                if (track == 0) continue;
+                int sector = data.getUnsignedByte(i+1);
+                result.add(Coordinate.trackAndSector(track, sector));
+                return DOSLinkFollower.ContinuationFlag.FINISH;
+            }
+            return DOSLinkFollower.ContinuationFlag.CONTINUE;
+        });
+        if (result.isEmpty()) {
+            return DataBuffer.create(TrackSectorDevice.SECTOR_SIZE);
+        }
+        int track = result.getFirst().track();
+        int sector = result.getFirst().sector();
+        return device.readSector(track, sector);
     }
 
     /// Return the file's data.
     /// This does not include any metadata that may be embedded with the file.
     @Override
     public DataBuffer getDataFork() {
-        return null;
+        if (isDeleted()) {
+            return DataBuffer.create(0);
+        }
+        DataBuffer data = device.readList(getDataSectors());
+        switch (getFileType()) {
+            case "A", "I" -> {
+                int length = Math.min(data.getUnsignedShort(0), data.limit()-2);
+                data = data.slice(2, length);
+            }
+            case "B" -> {
+                int length = Math.min(data.getUnsignedShort(2), data.limit()-4);
+                data = data.slice(4, length);
+            }
+            default -> {}
+        }
+        return data;
     }
 
     /// Interpret the `FileEntry` as if it were on a ProDOS volume.
@@ -128,12 +215,30 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
     /// so this allows each file store to manage the interpretation itself.
     @Override
     public ProdosAttributes getProdosAttributes() {
-        return null;
+        ProdosAttributes.Builder builder = ProdosAttributes.builder()
+                .name(getName())
+                .unlocked()
+                .size(getSize());
+        switch (getFileType()) {
+            case "A" -> builder.BAS(0x801);
+            case "I" -> builder.INT();
+            case "B" -> builder.BIN(getAddress());
+            case "T" -> builder.TXT();
+        }
+        return builder.get();
     }
 
-    /// Retrieve non-standard components.
+    /// Return the type of content, if known. It should never return null; use UNKNOWN if not known.
+    ///
+    /// @see ContentType
     @Override
-    public <T> Optional<T> get(Class<T> iface) {
-        return Optional.empty();
+    public ContentType getContentType() {
+        return switch (getFileType()) {
+            case "A" -> ContentType.APPLESOFT;
+            case "I" -> ContentType.INTEGER_BASIC;
+            case "B" -> ContentType.BINARY;
+            case "T" -> ContentType.HIGH_ASCII;
+            default -> ContentType.UNKNOWN;
+        };
     }
 }

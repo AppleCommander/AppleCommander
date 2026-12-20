@@ -19,17 +19,21 @@
  */
 package org.applecommander.os.dos;
 
+import org.applecommander.capability.Capability;
+
+import java.util.EnumSet;
+import java.util.Set;
+
 public interface DOSConstants {
     int STANDARD_CATALOG_TRACK = 17;
     int STANDARD_VTOC_SECTOR = 0;
 
-    int VTOC_CATALOG_TRACK = 1;
-    int VTOC_CATALOG_SECTOR = 2;
+    int NEXT_TRACK = 1;
+    int NEXT_SECTOR = 2;
+
     int VTOC_RELEASE_NUMBER = 3;
     int VTOC_VOLUME_NUMBER = 6;
 
-    int CATALOG_NEXT_TRACK = 1;
-    int CATALOG_NEXT_SECTOR = 2;
     int CATALOG_FIRST_ENTRY = 0x0b;
 
     int ENTRY_TS_TRACK = 0x00;
@@ -40,8 +44,8 @@ public interface DOSConstants {
     int ENTRY_SECTORS = 0x21;
     int ENTRY_LENGTH = 0x23;
 
-    int TS_NEXT_TRACK = 0x01;
-    int TS_NEXT_SECTOR = 0x02;
     int TS_OFFSET = 0x05;
     int TS_FIRST_PAIR = 0x0c;
+
+    Set<Capability> CAPABILITIES = EnumSet.of(Capability.SUPPORTS_DELETED_FILES);
 }

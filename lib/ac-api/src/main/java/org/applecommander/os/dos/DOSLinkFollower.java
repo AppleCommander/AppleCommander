@@ -8,10 +8,17 @@ import org.applecommander.util.DataBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
-/// A helper class for common DOS routines.
-public abstract class DOSHelper implements DOSConstants {
-    public static void followCatalog(int track, int sector, TrackSectorDevice device, Visitor visitor) {
-        List<TrackAndSectorCoordinate> visited = new ArrayList<>();
+/// A helper class to follow the typical DOS links (VTOC/Catalog and Track/Sector List).
+/// It tracks which sectors have been visited and prevents cirular references.
+public class DOSLinkFollower implements DOSConstants {
+    private final TrackSectorDevice device;
+    private final List<TrackAndSectorCoordinate> visited = new ArrayList<>();
+
+    public DOSLinkFollower(TrackSectorDevice device) {
+        this.device = device;
+    }
+
+    public void follow(int track, int sector, Visitor visitor) {
         while (track != 0) {
             // Prevent circular references
             TrackAndSectorCoordinate coordinate = Coordinate.trackAndSector(track, sector);
@@ -21,12 +28,12 @@ public abstract class DOSHelper implements DOSConstants {
             }
             visited.add(coordinate);
             // Process
-            ContinuationFlag flag = visitor.visit(track, sector);
+            DataBuffer data = device.readSector(track, sector);
+            ContinuationFlag flag = visitor.visit(track, sector, data);
             // Do as directed!
             if (flag == ContinuationFlag.CONTINUE) {
-                DataBuffer catalog = device.readSector(track, sector);
-                track = catalog.getUnsignedByte(CATALOG_NEXT_TRACK);
-                sector = catalog.getUnsignedByte(CATALOG_NEXT_SECTOR);
+                track = data.getUnsignedByte(NEXT_TRACK);
+                sector = data.getUnsignedByte(NEXT_SECTOR);
                 if (!device.getGeometry().isValid(track, sector)) {
                     // TODO we should log a warning and continue
                     break;
@@ -42,6 +49,6 @@ public abstract class DOSHelper implements DOSConstants {
         CONTINUE, FINISH
     }
     public interface Visitor {
-        ContinuationFlag visit(int track, int sector);
+        ContinuationFlag visit(int track, int sector, DataBuffer data);
     }
 }

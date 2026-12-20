@@ -23,13 +23,11 @@ import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
+import org.applecommander.os.dos.DOSLinkFollower.ContinuationFlag;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.applecommander.os.dos.DOSHelper.ContinuationFlag;
-import static org.applecommander.os.dos.DOSHelper.followCatalog;
 
 public class DOSDirectory implements Directory, DOSConstants {
     private final DOSFileStore fileStore;
@@ -58,15 +56,15 @@ public class DOSDirectory implements Directory, DOSConstants {
     @Override
     public List<FileEntry> getFiles() {
         DataBuffer vtoc = fileStore.readVTOC();
-        int track = vtoc.getUnsignedByte(VTOC_CATALOG_TRACK);
-        int sector = vtoc.getUnsignedByte(VTOC_CATALOG_SECTOR);
+        int track = vtoc.getUnsignedByte(NEXT_TRACK);
+        int sector = vtoc.getUnsignedByte(NEXT_SECTOR);
         List<FileEntry> list = new ArrayList<>();
-        followCatalog(track, sector, device, (t,s) -> {
-            DataBuffer catalog = device.readSector(t, s);
-            catalog.position(CATALOG_FIRST_ENTRY);
-            while (catalog.hasRemaining()) {
-                int offset = catalog.position();
-                DataBuffer entry = catalog.readBuffer(ENTRY_LENGTH);
+        DOSLinkFollower follower = new DOSLinkFollower(device);
+        follower.follow(track, sector, (t,s, data) -> {
+            data.position(CATALOG_FIRST_ENTRY);
+            while (data.hasRemaining()) {
+                int offset = data.position();
+                DataBuffer entry = data.readBuffer(ENTRY_LENGTH);
                 if (entry.getUnsignedByte(ENTRY_TS_TRACK) == 0) {
                     // We're done. DOS does not read past this point, so it's pointless to continue looking for
                     // a file.

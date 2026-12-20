@@ -99,7 +99,7 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     /// Helps identify capabilities of the existing component.
     @Override
     public boolean can(Capability capability) {
-        return false;
+        return CAPABILITIES.contains(capability);
     }
 
     /// Retrieve non-standard components.

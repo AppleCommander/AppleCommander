@@ -74,7 +74,9 @@ public enum ContentType {
     /// AppleWorks Database ($19 ADB).
     APPLEWORKS_DATABASE(Subtype.DATABASE),
     /// NakedOS symbol table (DF03/DF04 FSYMTBL1/FSYMTBL2).
-    NAKEDOS_SYMBOL_TABLE(Subtype.DATABASE);
+    NAKEDOS_SYMBOL_TABLE(Subtype.DATABASE),
+    /// Integer BASIC tokenized program.
+    INTEGER_BASIC(Subtype.BASIC);
 
     public final Subtype subtype;
 
