@@ -501,6 +501,10 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
         if (selectedRow == null) {
             return;
         }
+        if (selectedRow.isDeleted()) {
+            FxUtils.showErrorDialog("Delete File", "Delete files cannot be viewed.");
+            return;
+        }
         if (selectedRow.get(Directory.class).isPresent()) {
             directoryPath.add(selectedRow.get(Directory.class).get());
             return;
