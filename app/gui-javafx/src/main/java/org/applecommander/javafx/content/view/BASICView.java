@@ -19,6 +19,7 @@
  */
 package org.applecommander.javafx.content.view;
 
+import com.webcodepro.applecommander.util.AppleUtil;
 import javafx.scene.Node;
 import javafx.scene.control.ToggleButton;
 import org.applecommander.converter.BASICConverter;
@@ -104,7 +105,7 @@ public class BASICView extends NavigableTextView {
         }
         @Override
         public void rawBytes(byte[] data) {
-            builder.addText("*** HEX - TODO ***");
+            builder.addText("*** Embedded Binary Data ***\n%s\n", AppleUtil.getHexDump(data));
         }
         @Override
         public void token(String text) {
