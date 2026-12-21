@@ -43,7 +43,7 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
         // Traditional DOS on 13- or 16- sector floppy disks.
         ctx.trackSectorDevice()
                 .check13Sector(device -> {
-                    device = device.request(SectorOrder.DOS);
+                    device = device.request(SectorOrder.NIBBLE);
                     int catalogTrack = check(device);
                     if (catalogTrack != -1) {
                         ctx.fileStores.add(new DOSFileStore(device, catalogTrack));
@@ -114,8 +114,8 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
         AtomicInteger errorCount = new AtomicInteger();
         DOSLinkFollower follower = new DOSLinkFollower(device);
         follower.follow(nextTrack, nextSector, (t,s,data) -> {
-            // Grand assumption: Next sector is current sector - 1:
-            if (data.getUnsignedByte(NEXT_SECTOR) != s-1) {
+            // Grand assumption for sector ordering: Next sector is current sector - 1:
+            if (s > 1 && data.getUnsignedByte(NEXT_SECTOR) != s-1) {
                 errorCount.incrementAndGet();
                 return ContinuationFlag.FINISH;
             }
