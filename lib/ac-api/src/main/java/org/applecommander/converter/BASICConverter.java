@@ -47,7 +47,7 @@ public interface BASICConverter {
         StringBuilder sb = new StringBuilder(start);
         int value = program.readUnsignedByte();
         while (!endValues.contains(value)) {
-            sb.append((char)value);
+            sb.append((char)(value & 0x7f));
             value = program.readUnsignedByte();
         }
         if (value != 0) {
@@ -62,11 +62,11 @@ public interface BASICConverter {
     default String scanWhile(DataBuffer program, int firstChar, Predicate<Integer> includeFn) {
         StringBuilder sb = new StringBuilder();
         if (firstChar != -1) {
-            sb.append((char)firstChar);
+            sb.append((char)(firstChar & 0x7f));
         }
         int value = program.readUnsignedByte();
         while (includeFn.test(value)) {
-            sb.append((char)value);
+            sb.append((char)(value & 0x7f));
             value = program.readUnsignedByte();
         }
         // Rewind to the character we don't want
