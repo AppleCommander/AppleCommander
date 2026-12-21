@@ -75,7 +75,7 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
     /// Note that depending on context, this may be a computed field.
     @Override
     public String getName() {
-        return readEntry().getFixedLengthString(ENTRY_FILE_NAME, ENTRY_NAME_LENGTH);
+        return readEntry().getFixedLengthString(ENTRY_FILE_NAME, ENTRY_NAME_LENGTH).trim();
     }
 
     /// Get the track and sector coordinate of the first track/sector list.
