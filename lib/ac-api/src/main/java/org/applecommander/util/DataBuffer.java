@@ -277,7 +277,7 @@ public class DataBuffer {
         byte[] s = new byte[length];
         this.buffer.get(index, s);
         for (int i=0; i<length; i++) {
-            s[i] = (byte)(s[i] & 0x7f);
+            s[i] &= 0x7f;
         }
         return new String(s);
     }
