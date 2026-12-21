@@ -47,6 +47,7 @@ public class WozImage implements NibbleTrackReaderWriter {
     private final Map<String,String> meta = new HashMap<>();
     private final List<TmapChunk> tmap = new ArrayList<>();
     private final List<TrkInfo> trks = new ArrayList<>();
+    private final int tracksOnDevice;
 
     // Internal configuration settings
     private Function<Integer,DataBuffer> trackReader = null;
@@ -102,6 +103,20 @@ public class WozImage implements NibbleTrackReaderWriter {
                     break;
             }
         }
+
+        // The WOZ image might record 40 as the number of tracks, but we don't actually have that many
+        // tracks. This tries to identify the actual number of tracks present.
+        int totalTracks = 0;
+        try {
+            for (int i = 0; i < tmap.size(); i++) {
+                readTrackData(i);
+                totalTracks = i;
+            }
+        }
+        catch (Exception e) {
+            // Ignore it
+        }
+        this.tracksOnDevice = totalTracks+1;    // Adjust for zero-based value. :-)
     }
 
     @Override
@@ -117,7 +132,7 @@ public class WozImage implements NibbleTrackReaderWriter {
 
     @Override
     public int getTracksOnDevice() {
-        return tmap.size();
+        return tracksOnDevice;
     }
 
     @Override
