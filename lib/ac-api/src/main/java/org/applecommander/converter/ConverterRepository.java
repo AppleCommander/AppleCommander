@@ -51,6 +51,7 @@ public class ConverterRepository {
         return switch(fileEntry.getContentType()) {
             case APPLESOFT -> Optional.of(new ApplesoftConverter(fileEntry));
             case BUSINESS_BASIC -> Optional.of(new BusinessBASICConverter(fileEntry));
+            case INTEGER_BASIC -> Optional.of(new IntegerBASICConverter(fileEntry));
             default -> Optional.empty();
         };
     }
