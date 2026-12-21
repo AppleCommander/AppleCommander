@@ -113,8 +113,9 @@ public class NakedOSTest implements NakedOSConstants {
         assertEquals(expectedFileName, fileEntry.getName());
         assertEquals(expectedFileNumber, fileEntry.getFileNumber());
         assertEquals(expectedSectorCount, fileEntry.getSectors());
-        assertArrayEquals(expectedDataFork,
-                fileEntry.getDataFork().getFixedLengthString(0, expectedDataFork.length).getBytes());
+        byte[] actual = new byte[expectedDataFork.length];
+        fileEntry.getDataFork().get(0, actual);
+        assertArrayEquals(expectedDataFork, actual);
     }
 
     @Test

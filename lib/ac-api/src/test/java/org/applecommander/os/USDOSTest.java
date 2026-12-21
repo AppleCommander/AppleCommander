@@ -107,8 +107,9 @@ public class USDOSTest implements USDOSConstants {
         assertEquals(expectedFileExtension, fileEntry.getExtension());
         assertEquals(expectedIndexTrack, fileEntry.getTrackSectorIndex().track());
         assertEquals(expectedIndexSector, fileEntry.getTrackSectorIndex().sector());
-        assertArrayEquals(expectedDataFork,
-                fileEntry.getDataFork().getFixedLengthString(0, expectedDataFork.length).getBytes());
+        byte[] actual = new byte[expectedDataFork.length];
+        fileEntry.getDataFork().get(0, actual);
+        assertArrayEquals(expectedDataFork, actual);
     }
 
     @Test

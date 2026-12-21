@@ -93,7 +93,9 @@ public class RDOSTest implements RDOSConstants {
         assertEquals(expectedFileType, fileEntry.getType());
         assertEquals(expectedFirstBlock, fileEntry.getFirstBlock());
         assertEquals(expectedBlockCount, fileEntry.getBlocks());
-        assertArrayEquals(expectedDataFork, fileEntry.getDataFork().getFixedLengthString(0, expectedDataFork.length).getBytes());
+        byte[] actual = new byte[expectedDataFork.length];
+        fileEntry.getDataFork().get(0, actual);
+        assertArrayEquals(expectedDataFork, actual);
     }
 
     @Test

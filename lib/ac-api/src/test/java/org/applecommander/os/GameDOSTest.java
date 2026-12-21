@@ -122,8 +122,9 @@ public class GameDOSTest implements GameDOSConstants {
         assertEquals(expectedFirstTrack, fileEntry.getFirstTrack());
         assertEquals(expectedFirstSector, fileEntry.getFirstSector());
         assertEquals(expectedSectorCount, fileEntry.getSectorCount());
-        assertArrayEquals(expectedDataFork,
-                fileEntry.getDataFork().getFixedLengthString(0, expectedDataFork.length).getBytes());
+        byte[] actual = new byte[expectedDataFork.length];
+        fileEntry.getDataFork().get(0, actual);
+        assertArrayEquals(expectedDataFork, actual);
     }
 
     @Test

@@ -95,7 +95,9 @@ public class PascalTest implements PascalConstants {
         assertEquals(expectedFileType, fileEntry.getType());
         assertEquals(expectedFirstBlock, fileEntry.getFirstBlock());
         assertEquals(expectedBlockCount, fileEntry.getBlocksUsed());
-        assertArrayEquals(expectedDataFork, fileEntry.getDataFork().getFixedLengthString(0, expectedDataFork.length).getBytes());
+        byte[] actual = new byte[expectedDataFork.length];
+        fileEntry.getDataFork().get(0, actual);
+        assertArrayEquals(expectedDataFork, actual);
     }
 
     @Test
