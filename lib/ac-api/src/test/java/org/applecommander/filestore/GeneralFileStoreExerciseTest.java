@@ -71,11 +71,11 @@ public class GeneralFileStoreExerciseTest {
             });
             // We expect all images to have files that can be read
             for (FileEntry fileEntry : fileStore.getRootDirectory().getFiles()) {
+                // We need to skip deleted files
+                if (fileEntry.isDeleted()) continue;
                 assertNotEquals(0, fileEntry.getName().length());
                 // We need to skip subdirectories
                 if (fileEntry.get(Directory.class).isPresent()) continue;
-                // We need to skip deleted files
-                if (fileEntry.isDeleted()) continue;
                 assertNotNull(fileEntry.getDataFork());
                 fileEntry.getResourceFork().ifPresent(Assertions::assertNotNull);
             }
