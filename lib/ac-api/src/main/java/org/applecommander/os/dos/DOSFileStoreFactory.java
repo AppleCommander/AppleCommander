@@ -76,8 +76,14 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
 
     public int check(TrackSectorDevice device) {
         for (int track = 3; track < device.getGeometry().tracksOnDisk(); track++) {
-            if (checkVTOC(device,track)) {
-                return track;
+            try {
+                if (checkVTOC(device, track)) {
+                    return track;
+                }
+            } catch (Throwable t) {
+                // We ignore errors. This is really only expected for nibble-type images where the
+                // sector markers are whacked. (There is a DOS 3.1 master out there with tracks 3-16
+                // having the markers messed up.)
             }
         }
         return -1;
