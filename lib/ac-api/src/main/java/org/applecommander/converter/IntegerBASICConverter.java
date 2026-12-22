@@ -42,20 +42,6 @@ import org.applecommander.util.DataBuffer;
 ///
 /// `$B0` - `$B9` = signifies a number stored in a word.
 ///
-/// Notes: The `$01` as EOL marker isn't a hard rule. `COLOR DEMO` on the DOS 3.2 System Master disk
-/// has a line 800 that ends with `$1A`. And Integer BASIC has no issues with it. `$1A` is the `<=` token.
-/// Something similar happens with `APPLE-TREK`.
-///
-/// ```
-/// $0004C0                                          31 20 03                1 .
-///                                      49 bytes ---^^ ^^^^^-- line 800
-/// $0004D0  4D C3 03 C1 40 70 28 D5  D3 C5 A0 D4 C8 C5 A0 C7  MC.A@p(U SE THE G
-///        CALL C  :  A  $  =  "  U   S  E  _  T  H  E  _  G
-/// $0004E0  C1 CD C5 A0 C3 CF CE D4  D2 CF CC D3 A0 C1 CE C4  AME CONT ROLS AND
-///          A  M  E  _  C  O  N  T   R  O  L  S  _  A  N  D
-/// $0004F0  A0 C2 D5 D4 D4 CF CE D3  AE 29 03 5C D4 1A         BUTTONS .).\T.
-///          _  B  U  T  T  O  N  S   .  "  :  GOSUB T "<=" <-- never shows in listing.
-/// ```
 public class IntegerBASICConverter implements BASICConverter {
     public static final int EOL_MARKER = 0x01;
     public static final int COLON = 0x03;
@@ -65,22 +51,22 @@ public class IntegerBASICConverter implements BASICConverter {
     public static final int STRING_START = 0x28;
     public static final int STRING_END = 0x29;
     public static final String[] TOKENS = {
-            null,	 	null, 		null,	":",		"LOAD",	"SAVE",	null, 		"RUN",	// $00-$07
-            null,		"DEL",		",",	"NEW",		"CLR",		"AUTO",	null,		"MAN",	// $08-$0F
-           "HIMEM:",	"LOMEM:",	"+",	"-",		"*",		"/",		"=",		"#",	// $10-$17
-           ">=",		">",		"<=",	"<>",		"<",		"AND",	"OR",		"MOD",// $18-$1F
-           "^",		null,		"(",	",",		"THEN",	"THEN",	",",		",",	// $20-$27
-           "\"",		"\"",		"(",	null,		null,		"(",		"PEEK",	"RND",// $28-$2F
-           "SGN",		"ABS",		"PDL",	null,		"(",		"+",		"-",		"NOT",	// $30-$37
-           "(",		"=",		"#",	"LEN(",	"ASC(",	"SCRN(",	",",		"(",	// $38-$3F
-           "$",		null,		"(",	",",		",",		";",		";",		";",	// $40-$47
-           ",",		",",		",",	"TEXT",	"GR",		"CALL",	"DIM",		"DIM",	// $48-$4F
-           "TAB",		"END",		"INPUT",	"INPUT",	"INPUT",	"FOR",	"=",		"TO",	// $50-$57
-           "STEP",	"NEXT",	",",	"RETURN",	"GOSUB",	"REM",		"LET",		"GOTO",// $58-$5F
-           "IF",		"PRINT",	"PRINT",	"PRINT",	"POKE",	",",	"COLOR=",	"PLOT",// $60-$67
-           ",",		"HLIN",	",",	"AT",		"VLIN",	",",		"AT",		"VTAB",// $68-$6F
-           "=",		"=",		")",	null,		"LIST",	",",		null,		"POP",	// $70-$77
-            null,		"NO DSP",	"NO TRACE",	"DSP",	"DSP",	"TRACE",	"PR #",	"IN #"	// $78-$7F
+        null,	 	null, 		null,	": ",		"LOAD ",	"SAVE ",	null, 		"RUN ",	// $00-$07
+        null,		"DEL ",		", ",	"NEW ",		"CLR ",		"AUTO ",	null,		"MAN ",	// $08-$0F
+        "HIMEM:",	"LOMEM:",	"+",	"-",		"*",		"/",		"=",		"#",	// $10-$17
+        ">=",		">",		"<=",	"<>",		"<",		" AND ",	" OR ",		" MOD ",// $18-$1F
+        "^",		null,		"(",	",",		" THEN ",	" THEN ",	",",		",",	// $20-$27
+        "\"",		"\"",		"(",	null,		null,		"(",		"PEEK ",	" RND ",// $28-$2F
+        "SGN ",		"ABS ",		" PDL ",	null,		"(",		"+",		"-",		"NOT ",	// $30-$37
+        "(",		"=",		"#",	"LEN(",	    " ASC(",	" SCRN(",	",",		"(",	// $38-$3F
+        "$",		null,		"(",	",",		",",		";",		";",		";",	// $40-$47
+        ",",		",",		",",	"TEXT ",	"GR ",		"CALL ",	"DIM ",		"DIM ",	// $48-$4F
+        "TAB ",		"END ",		"INPUT ",	"INPUT ",	"INPUT ",	"FOR ",	"=",		" TO ",	// $50-$57
+        " STEP ",	"NEXT ",	",",	"RETURN ",	"GOSUB ",	"REM ",		"LET ",		"GOTO ",// $58-$5F
+        "IF ",		"PRINT ",	"PRINT ",	"PRINT ",	"POKE ",	",",	"COLOR=",	"PLOT ",// $60-$67
+        ",",		"HLIN ",	",",	" AT ",		"VLIN ",	",",		" AT ",		"VTAB ",// $68-$6F
+        "=",		"=",		")",	null,		"LIST ",	",",		null,		"POP ",	// $70-$77
+        null,		"NO DSP ",	"NO TRACE ",	"DSP ",	"DSP ",	"TRACE ",	"PR # ",	"IN # "	// $78-$7F
     };
 
     private final DataBuffer program;
@@ -98,7 +84,7 @@ public class IntegerBASICConverter implements BASICConverter {
         while (program.hasRemaining()) {
             int lineLength = program.readUnsignedByte();
             // Look at last byte of line. We are +1 into the line (read the length) and need to look at last byte. So -2.
-            if (program.getUnsignedByte(program.position()+lineLength-2) != EOL_MARKER) {
+            if (program.getUnsignedByte(program.position()+lineLength-2,-1) != EOL_MARKER) {
                 // Presuming this is binary content since the end of line marker is not present.
                 // ... And that the chunk of binary runs to the end of the program.
                 int first = program.position();
@@ -128,7 +114,7 @@ public class IntegerBASICConverter implements BASICConverter {
                             if (token != null) {
                                 char firstChar = token.charAt(0);
                                 if (Character.isLetter(firstChar)) {
-                                    handler.token(" " + token + " ");
+                                    handler.token(token);
                                 }
                                 else {
                                     handler.syntax(token);

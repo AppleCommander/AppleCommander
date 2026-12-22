@@ -219,6 +219,13 @@ public class DataBuffer {
     public int getUnsignedByte(int index) {
         return Byte.toUnsignedInt(this.buffer.get(index));
     }
+    /// A safer mechanism to get a value with a fallback/default value.
+    public int getUnsignedByte(int index, int fallback) {
+        if (index >= limit()) {
+            return fallback;
+        }
+        return getUnsignedByte(index);
+    }
     public int getSignedShort(int index) { return this.buffer.getShort(index); }
     public int getUnsignedShort(int index) {
         return Short.toUnsignedInt(this.buffer.getShort(index));
