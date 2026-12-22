@@ -61,12 +61,13 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
         final int sectorsPerTrack = vtoc.getUnsignedByte(VTOC_SECTORS_PER_TRACK);
         // Mark the used/free sectors based on the VTOC contents
         for (int track=0; track<tracksPerDisk; track++) {
-            int trackOffset = track << 2;
+            int trackOffset = VTOC_BITMAP_BASE + (track * 4);
             UsageType usedType = track < 3 ? UsageType.SYSTEM : UsageType.USED;
             for (int sector=0; sector<sectorsPerTrack; sector++) {
-                int sectorOffset = (device.getGeometry().sectorsPerTrack() - sector - 1) >> 3;
-                int bit = sector & 0x7;
-                int offset = VTOC_BITMAP_BASE + trackOffset + sectorOffset;
+                int bitNumber = sectorsPerTrack - sector - 1;
+                int sectorOffset = bitNumber >> 3;
+                int bit = 7 - (bitNumber & 0x7);
+                int offset = trackOffset + sectorOffset;
                 populator.setUsage(track, sector, vtoc.isBitSet(offset,bit) ? UsageType.FREE : usedType);
             }
         }
