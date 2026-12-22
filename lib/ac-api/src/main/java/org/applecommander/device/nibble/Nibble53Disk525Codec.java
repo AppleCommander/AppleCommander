@@ -121,7 +121,7 @@ public class Nibble53Disk525Codec implements NibbleDiskCodec {
             sectorData.writeByte(d76543 << 3 | (a210d2e2 << 1) & 0x4 | b210d1e1 & 0x2 | (c210d0e0 >> 1) & 0x1);
             sectorData.writeByte(e76543 << 3 | (a210d2e2 << 2) & 0x4 | (b210d1e1 << 1) & 0x2 | c210d0e0 & 0x1);
         }
-        sectorData.writeByte(buffer.getUnsignedByte(0xff) << 3 | buffer.getUnsignedByte(0x199 & 0x07));
+        sectorData.writeByte(buffer.getUnsignedByte(0xff) << 3 | buffer.getUnsignedByte(0x199) & 0x07);
         assert(sectorData.position() == SECTOR_SIZE);
         return sectorData;
     }
