@@ -141,7 +141,7 @@ public class BASICView extends NavigableTextView {
         }
         @Override
         public void syntax(String syntax) {
-            if (prettyPrint && ":".equals(syntax)) {
+            if (prettyPrint && ":".equals(syntax.trim())) {
                 builder.addText("\n\t: ");
                 startOfLine = true;
             }
