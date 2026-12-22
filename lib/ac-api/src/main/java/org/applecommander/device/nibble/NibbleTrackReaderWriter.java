@@ -22,8 +22,9 @@ package org.applecommander.device.nibble;
 import org.applecommander.capability.CapabilityProvider;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
+import org.applecommander.util.InformationProvider;
 
-public interface NibbleTrackReaderWriter extends CapabilityProvider, Container {
+public interface NibbleTrackReaderWriter extends CapabilityProvider, Container, InformationProvider {
 
     /// The number of physical tracks on this device.
     int getTracksOnDevice();

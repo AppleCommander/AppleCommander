@@ -24,6 +24,7 @@ import org.applecommander.device.nibble.NibbleTrackReaderWriter;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
+import org.applecommander.util.InformationGroup;
 
 import java.io.ByteArrayOutputStream;
 import java.util.*;
@@ -43,6 +44,7 @@ public class WozImage implements NibbleTrackReaderWriter {
     private final Source source;
 
     // WOZ image representation
+    private final int wozVersion;
     private InfoChunk info;
     private final Map<String,String> meta = new HashMap<>();
     private final List<TmapChunk> tmap = new ArrayList<>();
@@ -62,9 +64,11 @@ public class WozImage implements NibbleTrackReaderWriter {
         int test = bb.readInt();
         final int testExpected = 0xa0d0aff;
         if (sig == WOZ1_MAGIC && test == testExpected) {
+            this.wozVersion = 1;
             this.trackReader = this::readTrackDataWOZ1;
         }
         else if (sig == WOZ2_MAGIC && test == testExpected) {
+            this.wozVersion = 2;
             this.trackReader = this::readTrackDataWOZ2;
         }
         else {
@@ -222,6 +226,32 @@ public class WozImage implements NibbleTrackReaderWriter {
             }
         }
         return DataBuffer.wrap(baos.toByteArray());
+    }
+
+    /// Get information about this component.
+    @Override
+    public List<InformationGroup> information() {
+        InformationGroup.Builder builder = InformationGroup.builder("WOZ Image")
+            .item("WOZ Version").value(this.wozVersion)
+            .item("TMAP size").value(this.tmap.size())
+            .item("TRKS size").value(this.trks.size())
+            .item("Valid tracks").value(this.tracksOnDevice);
+        this.meta.forEach((k,v) -> builder.item(k).value(v));
+        if (this.info != null) {
+            builder.item("Disk Type").value(info.diskType == 1 ? "5.25\"" : "3.5\"")
+                   .item("Write Protected").value(info.writeProtected == 1 ? "Yes" : "No")
+                   .item("Synchronized").value(info.crossTrackSync == 1 ? "Yes" : "No")
+                   .item("Cleaned").value(info.cleaned == 1 ? "Yes (fake bits removed)" : "No")
+                   .item("Creator").value(info.creator)
+                   .item("Disk Sides").value(info.diskSides)
+                   .item("Boot Sector Format").value(switch (info.bootSectorFormat) {
+                        case 1 -> "16-sector";
+                        case 2 -> "13-sector";
+                        case 3 -> "13/16-sector";
+                        default -> "unknown";
+                   });
+        }
+        return builder.get();
     }
 
     public static class InfoChunk {

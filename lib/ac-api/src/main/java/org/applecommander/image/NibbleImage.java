@@ -24,7 +24,9 @@ import org.applecommander.device.nibble.NibbleTrackReaderWriter;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
+import org.applecommander.util.InformationGroup;
 
+import java.util.List;
 import java.util.Optional;
 
 public class NibbleImage implements NibbleTrackReaderWriter {
@@ -62,5 +64,15 @@ public class NibbleImage implements NibbleTrackReaderWriter {
     public void writeTrackData(int track, DataBuffer data) {
         assert(data.limit() == TRACK_SIZE);
         source.writeBytes(track * TRACK_SIZE, data);
+    }
+
+    /// Get information about this component.
+    @Override
+    public List<InformationGroup> information() {
+        return InformationGroup.builder("Nibble Image")
+            .item("Disk Size").value("%,d", DISK_SIZE)
+            .item("Track Size").value("%,d", TRACK_SIZE)
+            .item("Tracks on Device").value("%d", TRACKS_ON_DEVICE)
+            .get();
     }
 }

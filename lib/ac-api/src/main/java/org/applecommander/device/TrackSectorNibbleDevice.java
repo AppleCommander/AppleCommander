@@ -186,7 +186,7 @@ public class TrackSectorNibbleDevice implements TrackSectorDevice {
                     diskMarkers[t].sectorsOnTrack());
             }
         }
-        return builder.merge(geometry).get();
+        return builder.merge(geometry).get(trackReaderWriter);
     }
     private String formatBytes(int... bytes) {
         StringBuilder sb = new StringBuilder();
@@ -195,7 +195,6 @@ public class TrackSectorNibbleDevice implements TrackSectorDevice {
         }
         return sb.toString();
     }
-
 
     /**
      * Locate a field on the track.  These are identified by a 3 byte unique
@@ -343,6 +342,5 @@ public class TrackSectorNibbleDevice implements TrackSectorDevice {
             offset+= dataField.limit();
         }
         trackReaderWriter.writeTrackData(track, trackData);
-
     }
 }
