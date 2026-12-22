@@ -136,8 +136,8 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         return 0;
     }
 
-    /// Read the designated number of sectors.
-    public List<TrackAndSectorCoordinate> getDataSectors() {
+    /// Read the files list of sectors.
+    public List<TrackAndSectorCoordinate> getFileSectors(boolean includeTSList) {
         if (isDeleted()) {
             return Collections.emptyList();
         }
@@ -145,6 +145,9 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         DOSLinkFollower follower = new DOSLinkFollower(device);
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
+            if (includeTSList) {
+                result.add(Coordinate.trackAndSector(t,s));
+            }
             // Figure out how much to read. This (hopefully) accounts for the "sparse" random-access text files.
             int offset = 0x100 - 2;
             if (data.getUnsignedByte(NEXT_TRACK) != 0) {
@@ -152,7 +155,7 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                     offset -= 2;
                 }
             }
-            for (int i=TS_FIRST_PAIR; i<offset; i+=2) {
+            for (int i=TS_FIRST_PAIR; i<=offset; i+=2) {
                 int track = data.getUnsignedByte(i);
                 int sector = data.getUnsignedByte(i+1);
                 result.add(Coordinate.trackAndSector(track, sector));
@@ -195,7 +198,7 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         if (isDeleted()) {
             return DataBuffer.create(0);
         }
-        DataBuffer data = device.readList(getDataSectors());
+        DataBuffer data = device.readList(getFileSectors(false));
         switch (getFileType()) {
             case "A", "I" -> {
                 int length = Math.min(data.getUnsignedShort(0), data.limit()-2);

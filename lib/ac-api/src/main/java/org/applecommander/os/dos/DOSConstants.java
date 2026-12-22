@@ -33,6 +33,9 @@ public interface DOSConstants {
 
     int VTOC_RELEASE_NUMBER = 3;
     int VTOC_VOLUME_NUMBER = 6;
+    int VTOC_TRACKS_PER_DISK = 0x34;
+    int VTOC_SECTORS_PER_TRACK = 0x35;
+    int VTOC_BITMAP_BASE = 0x38;
 
     int CATALOG_FIRST_ENTRY = 0x0b;
 

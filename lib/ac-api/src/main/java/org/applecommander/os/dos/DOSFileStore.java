@@ -26,6 +26,9 @@ import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.ui.DisplayColumn;
 import org.applecommander.ui.DisplayMode;
+import org.applecommander.usage.ComputedSectorUsage;
+import org.applecommander.usage.ComputedSectorUsage.UsagePopulator;
+import org.applecommander.usage.UsageType;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
 import org.applecommander.util.InformationGroup;
@@ -37,15 +40,55 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     private final TrackSectorDevice device;
     private final int catalogTrack;
     private final DOSDirectory rootDirectory;
+    private final ComputedSectorUsage usage;
 
     DOSFileStore(TrackSectorDevice device, int catalogTrack) {
         this.device = device;
         this.catalogTrack = catalogTrack;
         this.rootDirectory = new DOSDirectory(this);
+        this.usage = new ComputedSectorUsage(device.getGeometry(), this::usage);
     }
 
     public DataBuffer readVTOC() {
         return device.readSector(catalogTrack, 0);
+    }
+
+    /// Compute the usage for this disk. We layer file details on top of the standard used/free indicators
+    /// as well as the catalog, VTOC, boot, and system.
+    public void usage(UsagePopulator populator) {
+        DataBuffer vtoc = readVTOC();
+        final int tracksPerDisk = vtoc.getUnsignedByte(VTOC_TRACKS_PER_DISK);
+        final int sectorsPerTrack = vtoc.getUnsignedByte(VTOC_SECTORS_PER_TRACK);
+        // Mark the used/free sectors based on the VTOC contents
+        for (int track=0; track<tracksPerDisk; track++) {
+            int trackOffset = track << 2;
+            UsageType usedType = track < 3 ? UsageType.SYSTEM : UsageType.USED;
+            for (int sector=0; sector<sectorsPerTrack; sector++) {
+                int sectorOffset = (device.getGeometry().sectorsPerTrack() - sector - 1) >> 3;
+                int bit = sector & 0x7;
+                int offset = VTOC_BITMAP_BASE + trackOffset + sectorOffset;
+                populator.setUsage(track, sector, vtoc.isBitSet(offset,bit) ? UsageType.FREE : usedType);
+            }
+        }
+        // Always.
+        populator.setUsage(0, 0, UsageType.BOOT);
+        // Follow the VTOC & catalog
+        populator.setUsage(catalogTrack, 0, UsageType.BITMAP);
+        DOSLinkFollower follower = new DOSLinkFollower(device);
+        final int firstCatalogSector = vtoc.getUnsignedByte(NEXT_SECTOR);
+        follower.follow(catalogTrack, firstCatalogSector, (t,s,_) -> {
+            populator.setUsage(t, s, UsageType.DIRECTORY);
+            return DOSLinkFollower.ContinuationFlag.CONTINUE;
+        });
+        // Chase the files.
+        rootDirectory.getTypedFiles(DOSFileEntry.class).forEach(fileEntry -> {
+            if (fileEntry.isDeleted()) return;
+            fileEntry.getFileSectors(true).forEach(coord -> {
+                if (coord.track() != 0 && device.getGeometry().isValid(coord.track(), coord.sector())) {
+                    populator.setUsage(coord.track(), coord.sector(), UsageType.FILE);
+                }
+            });
+        });
     }
 
     /// Get the type of file store. This is a generic name, such as "RDOS 2.1" or "ShrinkIt".
@@ -105,7 +148,7 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     /// Retrieve non-standard components.
     @Override
     public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, device);
+        return Container.get(iface, device, usage);
     }
 
     /// Get information about this component.
@@ -114,6 +157,7 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
         return InformationGroup.builder(getType())
                 .item("Label").value(getLabel())
                 .item("Files").value(rootDirectory.getFiles().size())
+                .merge(usage)
                 .get(device);
     }
 }
