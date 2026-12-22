@@ -222,7 +222,6 @@ public class WozImage implements NibbleTrackReaderWriter {
             }
         }
         return DataBuffer.wrap(baos.toByteArray());
-
     }
 
     public static class InfoChunk {
