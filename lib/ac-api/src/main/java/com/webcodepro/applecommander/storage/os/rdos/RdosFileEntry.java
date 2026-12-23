@@ -96,7 +96,7 @@ public class RdosFileEntry implements FileEntry {
 	 * Set the name of this file.
 	 */
 	public void setFilename(String filename) {
-		// FIXME: Need to implement!
+		throw new UnsupportedOperationException("Renaming a file is not supported on RDOS disks here.");
 	}
 
 	/**
@@ -117,7 +117,7 @@ public class RdosFileEntry implements FileEntry {
 	 * Set the filetype.
 	 */
 	public void setFiletype(String filetype) {
-		// FIXME: Implement!
+		throw new UnsupportedOperationException("Changing a file type is not supported on RDOS disks here.");
 	}
 	
 	/**
@@ -131,7 +131,10 @@ public class RdosFileEntry implements FileEntry {
 	 * Set the lock indicator.
 	 */
 	public void setLocked(boolean lock) {
-		// FIXME: Implement!
+		// RDOS has no lock; unlocking is already true.
+		if (lock) {
+			throw new UnsupportedOperationException("Locking a file is not supported on RDOS disks here.");
+		}
 	}
 	
 	/**
@@ -167,7 +170,7 @@ public class RdosFileEntry implements FileEntry {
 	 * Delete the file.
 	 */
 	public void delete() {
-		// FIXME: Need to implement!
+		throw new UnsupportedOperationException("Deleting a file is not supported on RDOS disks here.");
 	}
 	
 	/**
@@ -228,7 +231,7 @@ public class RdosFileEntry implements FileEntry {
 	 * file entry.
 	 */
 	public void setFileData(byte[] data) {
-		// FIXME: Implement!
+		throw new UnsupportedOperationException("Writing a file is not supported on RDOS disks here.");
 	}
 
 	/**
@@ -312,6 +315,6 @@ public class RdosFileEntry implements FileEntry {
 	 * Set the address that this file loads at.
 	 */
 	public void setAddress(int address) {
-		// FIXME - need to implement
+		throw new UnsupportedOperationException("Changing a load address is not supported on RDOS disks here.");
 	}
 }

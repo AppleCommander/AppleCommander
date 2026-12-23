@@ -281,6 +281,7 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
                     else {
                         builder.BIN(pascal.getAddress());
                     }
+                    builder.modification(pascal.getModificationDate());
                 }
                 case ProdosFileEntry prodos -> {
                     builder.fileType(prodos.getFiletypeByte())
@@ -336,6 +337,16 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
             if (fileEntry instanceof ProdosFileEntry prodosFileEntry) {
                 return FileMagic.getProdosContentType(prodosFileEntry.getFiletypeByte(),
                                                       prodosFileEntry.getAuxiliaryType());
+            }
+            // Other disks (DOS 3.3 and the rest) already map their types to ProDOS ones
+            // (an Applesoft "A" file is BAS $0801); use that, so their files get viewers too.
+            try {
+                ProdosAttributes attributes = getProdosAttributes();
+                if (attributes.fileType() != 0) {
+                    return FileMagic.getProdosContentType(attributes.fileType(), attributes.auxType());
+                }
+            } catch (RuntimeException e) {
+                // A type that cannot be mapped is simply not known.
             }
             return ContentType.UNKNOWN;
         }
@@ -410,10 +421,13 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
                     fileEntry.setFilename(disk.getSuggestedFilename(prodosAttributes.name()));
                     fileEntry.setFiletype(disk.toNativeFiletype(prodosAttributes.fileTypeText()));
                     fileEntry.setAddress(prodosAttributes.auxType());
-                    fileEntry.setLocked(prodosAttributes.access() != 0xe3);
+                    // Locked, as ProDOS shows it, when it may not be destroyed, renamed or written.
+                    fileEntry.setLocked((prodosAttributes.access() & 0xc2) == 0);
                     if (prodosAttributes.dataFork().isPresent()) {
                         fileEntry.setFileData(prodosAttributes.dataFork().get().asBytes());
                     }
+                    // After the data, which sets the modification date to now.
+                    applyDates(fileEntry, prodosAttributes);
                     adapter.notifyChangeListeners(ChangeType.FILE_CREATED);
                     return new DiskFileEntryAdapter(adapter, this, fileEntry);
                 } catch (DiskException ex) {
@@ -422,6 +436,31 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
             } else {
                 // Generic error
                 return WritableDirectory.super.createFrom(prodosAttributes);
+            }
+        }
+
+        /// Keep the copied file's dates on disks that store them: ProDOS keeps the creation and
+        /// modification dates, Pascal the modification date. A missing date leaves the one the
+        /// disk gave the new file (today).
+        static void applyDates(com.webcodepro.applecommander.storage.FileEntry fileEntry,
+                               ProdosAttributes prodosAttributes) {
+            switch (fileEntry) {
+                case ProdosFileEntry prodos -> {
+                    if (prodosAttributes.creation() != null) {
+                        prodos.setCreationDate(prodosAttributes.creation());
+                    }
+                    if (prodosAttributes.modified() != null) {
+                        prodos.setLastModificationDate(prodosAttributes.modified());
+                    }
+                }
+                case PascalFileEntry pascal -> {
+                    if (prodosAttributes.modified() != null) {
+                        pascal.setModificationDate(prodosAttributes.modified());
+                    }
+                }
+                default -> {
+                    // DOS 3.3 and the other disks keep no file dates.
+                }
             }
         }
 

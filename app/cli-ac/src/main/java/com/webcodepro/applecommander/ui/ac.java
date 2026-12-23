@@ -244,7 +244,7 @@ public class ac {
 		File file = new File(fileName);
 		if (!file.canRead())
 		{
-			throw new IOException("Unable to read input file named "+fileName+"."); // FIXME - NLS
+			throw new IOException(textBundle.format("CommandLineUnableToReadFile", fileName)); //$NON-NLS-1$
 		}
 		ByteArrayOutputStream buf = new ByteArrayOutputStream();
 		byte[] inb = new byte[1024];

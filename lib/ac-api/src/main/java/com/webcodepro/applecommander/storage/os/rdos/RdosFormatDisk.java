@@ -495,7 +495,7 @@ public class RdosFormatDisk extends FormattedDisk {
 	 * Typically, the FileEntry.setFileData method should be used. 
 	 */
 	public void setFileData(FileEntry fileEntry, byte[] fileData) {
-		// TODO implement  setFileData
+		throw new UnsupportedOperationException("Writing a file is not supported on RDOS disks here.");
 	}
 
 	/**
