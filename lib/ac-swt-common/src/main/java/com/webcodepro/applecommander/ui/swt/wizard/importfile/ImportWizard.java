@@ -47,7 +47,8 @@ import java.util.*;
  * @author Rob Greene
  */
 public class ImportWizard extends Wizard<ImportWizard.Pages> {
-	private static final Set<String> APPLESOFT_FILETYPES = Set.of("B", "BAS");
+	/** Applesoft file types: "A" on DOS 3.3 ("B" there is binary) and "BAS" on ProDOS. */
+	private static final Set<String> APPLESOFT_FILETYPES = Set.of("A", "BAS");
 	private final FormattedDisk disk;
 	private List<ImportSpecification> importSpecifications;
 	/**
@@ -84,6 +85,13 @@ public class ImportWizard extends Wizard<ImportWizard.Pages> {
 	 * Perform validation for some problematic file type imports.
 	 */
 	public void validate(ImportSpecification importSpecification) throws IOException {
+		validateSpecification(importSpecification);
+	}
+
+	/**
+	 * The validation itself, which needs no wizard window.
+	 */
+	static void validateSpecification(ImportSpecification importSpecification) throws IOException {
 		if (APPLESOFT_FILETYPES.contains(importSpecification.getFiletype())) {
 			try {
 				// 1. Validate that this is a binary Applesoft file.
