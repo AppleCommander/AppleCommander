@@ -40,7 +40,7 @@ public class ProdosCommonDirectoryHeader extends ProdosCommonEntry {
 	 * Return the name of this common directory header.
 	 */
 	public String getName() {
-		return AppleUtil.getProdosString(readFileEntry(), 0);
+		return applyGsosCaseBits(AppleUtil.getProdosString(readFileEntry(), 0), getGsosCaseBits());
 	}
 
 	/**

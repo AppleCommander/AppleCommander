@@ -48,8 +48,10 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	
 	/**
 	 * Return the name of this file.
-	 * This handles normal files, deleted files, and AppleWorks files - which use
-	 * the AUXTYPE attribute to indicate upper/lowercase in the filename.
+	 * This handles normal files, deleted files, AppleWorks files - which use
+	 * the AUXTYPE attribute to indicate upper/lowercase in the filename - and
+	 * GS/OS mixed-case names, which keep the lowercase flags in the version
+	 * bytes (see GS/OS Technical Note #8).
 	 */
 	public String getFilename() {
 		String fileName;
@@ -92,6 +94,8 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 				}
 			}
 			fileName = mixedCase.toString();
+		} else if (!isDeleted()) {
+			fileName = applyGsosCaseBits(fileName, getGsosCaseBits());
 		}
 		return fileName;
 	}
@@ -105,6 +109,9 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 
 	/**
 	 * Set the name of this file.
+	 * The name is stored in uppercase, as ProDOS 8 expects; lowercase letters
+	 * are recorded in the GS/OS lowercase flags (and, for AppleWorks files,
+	 * in the AUXTYPE as well).
 	 */
 	public void setFilename(String filename) {
 		byte[] fileEntry = readFileEntry();
@@ -112,6 +119,7 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			AppleUtil.setString(fileEntry, 1, filename.toUpperCase(), 15);
 		} else {
 			AppleUtil.setProdosString(fileEntry, 0, filename.toUpperCase(), 15);
+			setGsosCaseBits(fileEntry, GSOS_CASE_OFFSET, filename);
 		}
 		if (isAppleWorksFile()) {
 			byte lowByte = 0;

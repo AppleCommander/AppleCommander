@@ -36,6 +36,17 @@ public class ProdosCommonEntry {
 	 */
 	public static final int ENTRY_LENGTH = 0x27;
 	/**
+	 * Offset of the GS/OS lowercase flags in a file entry and in a subdirectory
+	 * header (the ProDOS 8 version and minimum version bytes).
+	 */
+	public static final int GSOS_CASE_OFFSET = 0x1c;
+	/**
+	 * Bit 15 of the GS/OS lowercase flags word: when set, bits 14..0 mark which
+	 * of the first 15 characters of the name are lowercase (bit 14 is the first
+	 * character).  See GS/OS Technical Note #8.
+	 */
+	public static final int GSOS_CASE_FLAG = 0x8000;
+	/**
 	 * Reference to the disk this FileEntry is attached to.
 	 */
 	private final ProdosFormatDisk disk;
@@ -346,6 +357,62 @@ public class ProdosCommonEntry {
 	 */
 	public void setCanRead(boolean read) {
 		setAccess(0, read);
+	}
+
+	/**
+	 * Compute the GS/OS lowercase flags word for a name.  Returns 0 when the
+	 * name has no lowercase letters, so that ProDOS 8 style names keep the
+	 * version bytes untouched; otherwise bit 15 is set and bits 14..0 mark
+	 * the lowercase letters among the first 15 characters.
+	 */
+	public static int getGsosCaseBits(String name) {
+		int bits = 0;
+		for (int i=0; i<name.length() && i<15; i++) {
+			char ch = name.charAt(i);
+			if (ch >= 'a' && ch <= 'z') {
+				bits |= 1 << (14-i);
+			}
+		}
+		return bits == 0 ? 0 : (bits | GSOS_CASE_FLAG);
+	}
+
+	/**
+	 * Apply a GS/OS lowercase flags word to the (uppercase) name stored on disk.
+	 * When bit 15 is clear, the name is returned unchanged.
+	 */
+	public static String applyGsosCaseBits(String name, int caseBits) {
+		if ((caseBits & GSOS_CASE_FLAG) == 0) {
+			return name;
+		}
+		StringBuilder mixedCase = new StringBuilder(name);
+		for (int i=0; i<mixedCase.length() && i<15; i++) {
+			if ((caseBits & (1 << (14-i))) != 0) {
+				mixedCase.setCharAt(i, Character.toLowerCase(mixedCase.charAt(i)));
+			}
+		}
+		return mixedCase.toString();
+	}
+
+	/**
+	 * Store the GS/OS lowercase flags for a name into the entry bytes at the
+	 * given offset.  A name without lowercase letters only clears a previous
+	 * GS/OS flags word; other values (such as real ProDOS version bytes) are
+	 * left alone.
+	 */
+	protected static void setGsosCaseBits(byte[] entry, int offset, String name) {
+		int caseBits = getGsosCaseBits(name);
+		int existing = AppleUtil.getWordValue(entry, offset);
+		if (caseBits != 0 || (existing & GSOS_CASE_FLAG) != 0) {
+			AppleUtil.setWordValue(entry, offset, caseBits);
+		}
+	}
+
+	/**
+	 * Get the GS/OS lowercase flags word of this entry (only meaningful when
+	 * bit 15 is set).
+	 */
+	public int getGsosCaseBits() {
+		return AppleUtil.getWordValue(readFileEntry(), GSOS_CASE_OFFSET);
 	}
 
 	/**

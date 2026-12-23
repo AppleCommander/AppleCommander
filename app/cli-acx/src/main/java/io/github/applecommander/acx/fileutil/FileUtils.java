@@ -54,7 +54,7 @@ public class FileUtils {
 	void copyDirectory(DirectoryEntry targetParent, DirectoryEntry sourceDir, String name) throws DiskException {
 	    Optional<FileEntry> targetFile = targetParent.getFiles()
 	            .stream()
-	            .filter(fileEntry -> name.equals(fileEntry.getFilename()))
+	            .filter(fileEntry -> name.equalsIgnoreCase(fileEntry.getFilename()))
                     .filter(fileEntry -> !fileEntry.isDeleted())
 	            .findFirst();
 	    Optional<DirectoryEntry> targetDir = targetFile
@@ -88,7 +88,7 @@ public class FileUtils {
 	    String sourceName = source.getFilename().orElseThrow();
 	    String sanitizedName = directory.getFormattedDisk().getSuggestedFilename(sourceName);
 	    final Optional<FileEntry> fileEntry = directory.getFiles().stream()
-	        .filter(entry -> entry.getFilename().equals(sanitizedName))
+	        .filter(entry -> entry.getFilename().equalsIgnoreCase(sanitizedName))
                 .filter(entry -> !entry.isDeleted())
 	        .findFirst();
 
