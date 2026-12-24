@@ -99,7 +99,7 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
         int releaseNumber = vtoc.getUnsignedByte(VTOC_RELEASE_NUMBER);
         int minorVersion = 3;
         if (device.getGeometry().sectorsPerTrack() == 13) {
-            minorVersion = Math.clamp(releaseNumber, 1, 2);
+            minorVersion = Math.clamp(releaseNumber, 0, 2);
         }
         return String.format("DOS 3.%d", minorVersion);
     }
