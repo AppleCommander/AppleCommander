@@ -133,14 +133,18 @@ public interface FileStoreFactory {
                                 TrackSectorToBlockAdapter.BlockStyle.PRODOS);
                         check.accept(device);
                     } else {
+                        final int n = ctx.fileStores.size();
                         TrackSectorDevice trackSectorDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.DOS);
                         BlockDevice doDevice = new TrackSectorToBlockAdapter(trackSectorDevice.request(sectorOrder),
                                 TrackSectorToBlockAdapter.BlockStyle.PRODOS);
                         check.accept(doDevice);
-                        trackSectorDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.PRODOS);
-                        BlockDevice poDevice = new TrackSectorToBlockAdapter(trackSectorDevice.request(sectorOrder),
-                                TrackSectorToBlockAdapter.BlockStyle.PRODOS);
-                        check.accept(poDevice);
+                        // Give precedence to the DO *.dsk image.
+                        if (n == ctx.fileStores.size()) {
+                            trackSectorDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.PRODOS);
+                            BlockDevice poDevice = new TrackSectorToBlockAdapter(trackSectorDevice.request(sectorOrder),
+                                    TrackSectorToBlockAdapter.BlockStyle.PRODOS);
+                            check.accept(poDevice);
+                        }
                     }
                 }
                 return this;
@@ -200,10 +204,14 @@ public interface FileStoreFactory {
                         TrackSectorDevice device = new OrderedTrackSectorDevice(ctx.source, SectorOrder.PRODOS);
                         check.accept(device);
                     } else {
+                        final int n = ctx.fileStores.size();
                         TrackSectorDevice doDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.DOS);
                         check.accept(doDevice);
-                        TrackSectorDevice poDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.PRODOS);
-                        check.accept(poDevice);
+                        // Give precedence to the DO *.dsk image.
+                        if (n == ctx.fileStores.size()) {
+                            TrackSectorDevice poDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.PRODOS);
+                            check.accept(poDevice);
+                        }
                     }
                 }
                 return this;
