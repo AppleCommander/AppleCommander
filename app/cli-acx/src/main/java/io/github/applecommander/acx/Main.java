@@ -27,10 +27,14 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.HelpCommand;
 import picocli.CommandLine.Option;
 
+import java.util.logging.ConsoleHandler;
+import java.util.logging.ErrorManager;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 
 /**
  * Primary entry point into the 'acx' utility. 
@@ -76,7 +80,52 @@ public class Main {
     
     static {
     	System.setProperty("java.util.logging.SimpleFormatter.format", "%4$s: %5$s%n");
+    	useCurrentSystemErr();
     	setAllLogLevels(Level.WARNING);
+    }
+    /**
+     * The JDK's ConsoleHandler keeps the System.err it found when it was created. Replace it
+     * with a handler that writes to System.err as it is when a message is logged, so warnings
+     * follow the rest of the error output when a caller redirects System.err (as the
+     * command-line tests do when they run acx inside their own JVM).
+     */
+    private static void useCurrentSystemErr() {
+        Logger rootLogger = LogManager.getLogManager().getLogger("");
+        for (Handler handler : rootLogger.getHandlers()) {
+            if (handler instanceof ConsoleHandler) {
+                rootLogger.removeHandler(handler);
+                rootLogger.addHandler(new SystemErrHandler());
+            }
+        }
+    }
+    /** Writes formatted log records to whatever System.err is at the time. */
+    static class SystemErrHandler extends Handler {
+        SystemErrHandler() {
+            setFormatter(new SimpleFormatter());
+        }
+        @Override
+        public void publish(LogRecord logRecord) {
+            if (!isLoggable(logRecord)) {
+                return;
+            }
+            String message;
+            try {
+                message = getFormatter().format(logRecord);
+            } catch (Exception e) {
+                reportError(null, e, ErrorManager.FORMAT_FAILURE);
+                return;
+            }
+            System.err.print(message);
+            System.err.flush();
+        }
+        @Override
+        public void flush() {
+            System.err.flush();
+        }
+        @Override
+        public void close() {
+            flush();
+        }
     }
     private static void setAllLogLevels(Level level) {
     	Logger rootLogger = LogManager.getLogManager().getLogger("");

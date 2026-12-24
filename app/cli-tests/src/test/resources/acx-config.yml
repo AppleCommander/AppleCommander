@@ -115,6 +115,9 @@ tests:
         stdout: $directory
       # Verify contents of files
       - command: acx get -d $disk TEXTFILE
+        # Text is exported with the platform line separator (CR LF on Windows).
+        criteria:
+          whitespace: trim
         stdout: $txtfile
       - command: acx get -d $disk BASFILE
         criteria:
@@ -133,8 +136,10 @@ tests:
       # Note: Since we are not actually at the shell, the quotes around the wildcard patterns are not needed.
       #       They are in fact problematic because we will be searching for pattern including those quotes!
       - command: acx list -d ../../lib/ac-api/src/test/resources/disks/3132.DSK.gz --globs */*
+        # The listing ends lines with the platform line separator (CR LF on Windows).
         criteria:
           match: contains
+          whitespace: trim
         stdout: |
           Name: DISK VOLUME #254
             A 057 SUPER QUEST/INTRO              
