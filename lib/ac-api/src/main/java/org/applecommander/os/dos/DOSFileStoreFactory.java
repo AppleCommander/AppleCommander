@@ -26,7 +26,6 @@ import org.applecommander.filestore.FileStoreFactory;
 import org.applecommander.util.DataBuffer;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.applecommander.os.dos.DOSLinkFollower.ContinuationFlag;
@@ -118,19 +117,22 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
 
     // Scan the catalog
     public boolean checkCatalog(TrackSectorDevice device, final int firstTrack, final int firstSector) {
+        // Scan for links and check the ordering.
+        // Grand assumption for sector ordering: Next sector is current sector - 1:
+        for (int i=1; i<=firstSector; i++) {
+            DataBuffer data = device.readSector(firstTrack, i);
+            int nextTrack = data.getUnsignedByte(NEXT_TRACK);
+            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
+            if (nextTrack == firstTrack) {
+                if (nextSector != i-1) {
+                    return false;
+                }
+            }
+        }
+        //
         AtomicInteger errorCount = new AtomicInteger();
-        AtomicBoolean catalogDone = new AtomicBoolean(false);
         DOSLinkFollower follower = new DOSLinkFollower(device);
         follower.follow(firstTrack, firstSector, (t,s,data) -> {
-            // Grand assumption for sector ordering: Next sector is current sector - 1:
-            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
-            if (nextSector != 0 && s > 1 && nextSector != s-1) {
-                errorCount.incrementAndGet();
-                return ContinuationFlag.FINISH;
-            }
-            if (catalogDone.get()) {
-                return ContinuationFlag.CONTINUE;
-            }
             data.position(CATALOG_FIRST_ENTRY);
             while (data.hasRemaining()) {
                 DataBuffer entry = data.readBuffer(ENTRY_LENGTH);
@@ -139,12 +141,20 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
                 if (tsTrack == 0) {
                     // We're done. DOS does not read past this point, so it's pointless to continue looking for
                     // a file.
-                    catalogDone.set(true);
-                    return ContinuationFlag.CONTINUE;
+                    return ContinuationFlag.FINISH;
                 }
+                // Skip deleted files
                 if (tsTrack == 0xff) {
-                    // Skip deleted files
                     continue;
+                }
+                // Do some limited testing of the file name. "Good" is high bit set, but full expect someone clever
+                // used inverse characters.
+                for (int i=0; i<ENTRY_NAME_LENGTH; i++) {
+                    int ch = entry.getUnsignedByte(ENTRY_FILE_NAME+i);
+                    if (ch == 0) {
+                        errorCount.incrementAndGet();
+                        return ContinuationFlag.FINISH;
+                    }
                 }
                 // Allow potentially bad T/S if the file size is 0.
                 int sectorSize = entry.getUnsignedShort(ENTRY_SECTORS);
