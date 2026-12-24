@@ -26,6 +26,7 @@ import org.applecommander.filestore.FileStoreFactory;
 import org.applecommander.util.DataBuffer;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.applecommander.os.dos.DOSLinkFollower.ContinuationFlag;
@@ -116,14 +117,19 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
     }
 
     // Scan the catalog
-    public boolean checkCatalog(TrackSectorDevice device, final int nextTrack, final int nextSector) {
+    public boolean checkCatalog(TrackSectorDevice device, final int firstTrack, final int firstSector) {
         AtomicInteger errorCount = new AtomicInteger();
+        AtomicBoolean catalogDone = new AtomicBoolean(false);
         DOSLinkFollower follower = new DOSLinkFollower(device);
-        follower.follow(nextTrack, nextSector, (t,s,data) -> {
+        follower.follow(firstTrack, firstSector, (t,s,data) -> {
             // Grand assumption for sector ordering: Next sector is current sector - 1:
-            if (s > 1 && data.getUnsignedByte(NEXT_SECTOR) != s-1) {
+            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
+            if (nextSector != 0 && s > 1 && nextSector != s-1) {
                 errorCount.incrementAndGet();
                 return ContinuationFlag.FINISH;
+            }
+            if (catalogDone.get()) {
+                return ContinuationFlag.CONTINUE;
             }
             data.position(CATALOG_FIRST_ENTRY);
             while (data.hasRemaining()) {
@@ -133,7 +139,8 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
                 if (tsTrack == 0) {
                     // We're done. DOS does not read past this point, so it's pointless to continue looking for
                     // a file.
-                    return ContinuationFlag.FINISH;
+                    catalogDone.set(true);
+                    return ContinuationFlag.CONTINUE;
                 }
                 if (tsTrack == 0xff) {
                     // Skip deleted files
