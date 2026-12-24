@@ -52,6 +52,16 @@ public class ShrinkItUtilities
 	 * @throws IOException
 	 *             the file has some malformed-ness about it
 	 */
+	/** The record's path with "/" between folders, whatever separator the archive used. */
+	static String folderPath(HeaderBlock b) {
+		String path = b.getFilename();
+		int separator = b.getFileSysInfo() & 0xff;
+		if (separator != '/' && separator > ' ' && separator < 0x7f) {
+			path = path.replace('/', '-').replace((char) separator, '/');
+		}
+		return path;
+	}
+
 	public static byte[] unpackSHKFile(String fileName, Source source, int startBlocks) throws IOException
 	{
 		TextBundle textBundle = StorageBundle.getInstance();
@@ -115,7 +125,11 @@ public class ShrinkItUtilities
 			{
 				if ((dataFork != null) || (resourceFork != null))
 				{
-					Name name = new Name(b.getFilename());
+					// Each record says which character separates its folders (GS/OS archives
+					// use ":"); Name splits on "/", so convert. Otherwise every file of a
+					// GS/OS archive lands in the root folder, which holds only 51 entries,
+					// and files of the same name in different folders collide.
+					Name name = new Name(folderPath(b));
 					newFile = (ProdosFileEntry)name.createEntry(pdDisk);
 					if (newFile != null)
 					{

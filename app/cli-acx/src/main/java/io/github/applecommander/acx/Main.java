@@ -41,6 +41,7 @@ import java.util.logging.Logger;
     optionListHeading = "%nOptions:%n",
     description = "'acx' experimental utility", 
     subcommands = {
+            ArchiveCommand.class,
             CheckCommand.class,
             CompareCommand.class,
             ConvertCommand.class,
