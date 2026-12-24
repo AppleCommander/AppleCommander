@@ -24,6 +24,7 @@ import com.webcodepro.applecommander.storage.DiskException;
 import com.webcodepro.applecommander.storage.FormattedDisk;
 import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
+import com.webcodepro.applecommander.ui.swt.util.FileDrop;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.util.TextBundle;
@@ -34,6 +35,8 @@ import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
+
+import java.util.function.Consumer;
 
 /**
  * Displays disk information on the screen.
@@ -69,6 +72,11 @@ public class DiskWindow {
 	 */
 	public void open() {
 		shell = new Shell(parentShell, SWT.SHELL_TRIM);
+		// Disk images dropped on this window open the way they do on the main window.
+		Consumer<String[]> dropHandler = FileDrop.getHandler(parentShell);
+		if (dropHandler != null) {
+			FileDrop.setHandler(shell, dropHandler);
+		}
 		shell.setLayout(new FillLayout());
 		shell.setImage(imageManager.get(ImageManager.ICON_DISK));
 		shell.setMinimumSize(400, 300);
@@ -108,6 +116,8 @@ public class DiskWindow {
 		}
 		diskInfoTab = new DiskInfoTab(tabFolder, disks);
 		tabFolder.setSelection(tabFolder.getItems()[0]);
+
+		FileDrop.installAll(shell);
 
 		if (preferences.getCenterWindow()) {
 			SwtUtil.center(parentShell, shell);

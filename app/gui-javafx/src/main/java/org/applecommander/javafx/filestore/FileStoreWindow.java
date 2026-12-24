@@ -31,9 +31,11 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCharacterCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -59,6 +61,7 @@ import org.applecommander.javafx.content.FileContentWindow;
 import org.applecommander.javafx.filestore.view.DiskUsageView;
 import org.applecommander.javafx.filestore.view.FileView;
 import org.applecommander.javafx.filestore.view.InformationView;
+import org.applecommander.javafx.settings.RecentFiles;
 import org.applecommander.javafx.settings.Settings;
 import org.applecommander.javafx.settings.SettingsDialog;
 import org.applecommander.javafx.wizard.CreateFileStoreWizard;
@@ -89,6 +92,7 @@ public class FileStoreWindow {
 
     // Primary toolbar
     private final Button openFileButton;
+    private final MenuButton recentFilesButton;
     private final Button createFileButton;
     private final Button saveFileButton;
     private final Button saveFileAsButton;
@@ -201,6 +205,12 @@ public class FileStoreWindow {
         });
 
         openFileButton = createButton("open-file.png", "Open", _ -> openFile());
+        recentFilesButton = new MenuButton("Recent");
+        recentFilesButton.setTooltip(new Tooltip("Open a recently used disk image"));
+        recentFilesButton.setFocusTraversable(false);
+        // Rebuilt each time it opens, so images opened in other windows are listed too.
+        recentFilesButton.setOnShowing(_ -> refreshRecentFilesMenu());
+        refreshRecentFilesMenu();
         createFileButton = createButton("new-file.png", "Create", _ -> createFile());
         saveFileButton = createButton("save-file.png", "Save", _ -> saveFile());
         saveFileAsButton = createButton("save-as-file.png", "Save As...", _ -> saveFileAs());
@@ -214,7 +224,7 @@ public class FileStoreWindow {
         HBox viewModeBox = new HBox(filesViewButton, diskUsageViewButton, informationViewButton);
 
         ToolBar toolBar = new ToolBar(
-            openFileButton, createFileButton, saveFileButton, saveFileAsButton, settingsButton, aboutButton,
+            openFileButton, recentFilesButton, createFileButton, saveFileButton, saveFileAsButton, settingsButton, aboutButton,
             new Separator(Orientation.VERTICAL),
             viewModeBox,
             new Separator(Orientation.VERTICAL)
@@ -223,7 +233,7 @@ public class FileStoreWindow {
         saveFileButton.disableProperty().bind(changeCount.isEqualTo(0).or(canSave.not()));
 
         ImageView logo = new ImageView(imageUrl("AppleCommanderLogoLarge.png"));
-        Label label = new Label("No disk image open. Use open to browse for a disk image.");
+        Label label = new Label("No disk image open. Use Open to browse for a disk image, or drop disk images here.");
         label.setTextFill(Color.BLACK);
         Rectangle border = new Rectangle();
         border.setWidth(logo.getImage().getWidth() + 50);
@@ -274,6 +284,29 @@ public class FileStoreWindow {
         window.setTop(toolBar);
         window.setCenter(contentPane);
         window.setBottom(footer);
+
+        // Host files dropped on the window open as disk images. The file list of an open
+        // image handles its own drops (it imports them) and consumes them, so only drops
+        // on the rest of the window (the landing page, toolbar, footer and other views)
+        // reach these handlers. Files dragged out of a file list are not accepted here.
+        window.setOnDragOver(event -> {
+            Dragboard db = event.getDragboard();
+            if (!busy.get() && db.hasFiles() && !db.hasContent(FileView.APPLESINGLE_MIME)
+                    && DiskImageDrop.hasCandidates(db.getFiles())) {
+                event.acceptTransferModes(TransferMode.COPY);
+            }
+            event.consume();
+        });
+        window.setOnDragDropped(event -> {
+            Dragboard db = event.getDragboard();
+            boolean accepted = !busy.get() && db.hasFiles() && !db.hasContent(FileView.APPLESINGLE_MIME);
+            if (accepted) {
+                // The drop is complete once the background open has started.
+                openDiskImages(new ArrayList<>(db.getFiles()));
+            }
+            event.setDropCompleted(accepted);
+            event.consume();
+        });
 
         // While background work runs, the toolbar and content are disabled and only
         // the progress area (and Cancel, when the work offers it) is active.
@@ -385,6 +418,16 @@ public class FileStoreWindow {
         }
         this.priorExtensionSelection = fileChooser.getSelectedExtensionFilter().getDescription();
         Settings.setLastOpenedDirectory(selectedFile.getParentFile());
+        openImageFile(selectedFile);
+    }
+
+    /// Read one disk image in the background and show it as Open does: in this window,
+    /// asking about a new window when an image is already open. A recognized image is
+    /// remembered in the recent list.
+    private void openImageFile(File selectedFile) {
+        if (busy.get()) {
+            return;
+        }
         Task<FileStoreFactory.Context> task = new Task<>() {
             @Override
             protected FileStoreFactory.Context call() throws Exception {
@@ -392,8 +435,114 @@ public class FileStoreWindow {
                 return readFile(selectedFile);
             }
         };
-        runInBackground(task, null, this::showInspected,
-                t -> showErrorDialog("Could not open file", t));
+        runInBackground(task, null, inspected -> {
+            if (!inspected.fileStores.isEmpty()) {
+                Settings.addRecentFile(selectedFile);
+                refreshRecentFilesMenu();
+            }
+            showInspected(inspected);
+        }, t -> showErrorDialog("Could not open file", t));
+    }
+
+    /// Open host files as disk images (dropped files and files named on the command line).
+    /// They are read in the background. The first recognized image opens in this window
+    /// when it is empty; every other one opens in a new window, so an open image is never
+    /// replaced. Files that do not open are reported together in one message.
+    public void openDiskImages(List<File> files) {
+        if (busy.get() || files.isEmpty()) {
+            return;
+        }
+        Task<DiskImageDrop.Result> task = new Task<>() {
+            @Override
+            protected DiskImageDrop.Result call() {
+                updateMessage(files.size() == 1
+                        ? "Opening " + files.getFirst().getName() + "..."
+                        : String.format("Opening %d files...", files.size()));
+                return DiskImageDrop.inspect(files);
+            }
+        };
+        runInBackground(task, null, this::showDropped,
+                t -> showErrorDialog("Could not open files", t));
+    }
+
+    private void showDropped(DiskImageDrop.Result result) {
+        for (DiskImageDrop.Opened opened : result.opened()) {
+            try {
+                if (fileStoreSelection.isEmpty()) {
+                    openFileStore(opened.fileStores(), false);
+                } else {
+                    openNewWindow(opened.fileStores());
+                }
+                Settings.addRecentFile(opened.file());
+            } catch (Throwable t) {
+                showErrorDialog("Could not open " + opened.file().getName(), t);
+            }
+        }
+        refreshRecentFilesMenu();
+        if (!result.hasProblems()) {
+            return;
+        }
+        if (result.opened().isEmpty() && result.unrecognized().isEmpty() && result.unreadable().size() == 1) {
+            DiskImageDrop.Unreadable unreadable = result.unreadable().getFirst();
+            showErrorDialog("Could not open " + unreadable.file().getName(), unreadable.error());
+            return;
+        }
+        StringBuilder content = new StringBuilder();
+        if (!result.unrecognized().isEmpty()) {
+            content.append("Not recognized as disk images:\n");
+            result.unrecognized().forEach(file -> content.append("* ").append(file.getName()).append("\n"));
+        }
+        if (!result.unreadable().isEmpty()) {
+            content.append("Could not be read:\n");
+            result.unreadable().forEach(unreadable -> {
+                content.append("* ").append(unreadable.file().getName());
+                if (unreadable.error().getMessage() != null) {
+                    content.append(" (").append(unreadable.error().getMessage()).append(")");
+                }
+                content.append("\n");
+            });
+        }
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.initOwner(primaryStage);
+        alert.setTitle("Unable to open image");
+        alert.setHeaderText(result.opened().isEmpty()
+                ? "No disk image was opened."
+                : String.format("%d of %d files opened.", result.opened().size(),
+                        result.opened().size() + result.unrecognized().size() + result.unreadable().size()));
+        alert.setContentText(content.toString());
+        alert.showAndWait();
+    }
+
+    /// Rebuild the Recent menu from the settings. Images that no longer exist are left
+    /// out and forgotten.
+    private void refreshRecentFilesMenu() {
+        RecentFiles stored = Settings.getRecentFiles();
+        RecentFiles recent = stored.existing();
+        if (!recent.paths().equals(stored.paths())) {
+            Settings.setRecentFiles(recent);
+        }
+        List<MenuItem> items = new ArrayList<>();
+        for (String path : recent.paths()) {
+            File file = new File(path);
+            MenuItem item = new MenuItem(file.getName());
+            item.setMnemonicParsing(false);
+            item.setOnAction(_ -> openImageFile(file));
+            items.add(item);
+        }
+        if (items.isEmpty()) {
+            MenuItem none = new MenuItem("No recent disk images");
+            none.setDisable(true);
+            items.add(none);
+        } else {
+            MenuItem clear = new MenuItem("Clear Recent List");
+            clear.setOnAction(_ -> {
+                Settings.setRecentFiles(RecentFiles.empty());
+                refreshRecentFilesMenu();
+            });
+            items.add(new SeparatorMenuItem());
+            items.add(clear);
+        }
+        recentFilesButton.getItems().setAll(items);
     }
 
     private void showInspected(FileStoreFactory.Context inspected) {

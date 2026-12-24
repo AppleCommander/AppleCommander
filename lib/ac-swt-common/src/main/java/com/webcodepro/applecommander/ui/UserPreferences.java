@@ -45,6 +45,7 @@ public class UserPreferences {
 	private static final String SAVED_WINDOW_WIDTH = "savedWindowWidth";
 	private static final String SAVED_WINDOW_MAXIMIZED = "savedWindowMaximized";
 	private static final String CENTER_WINDOW = "centerWindow";
+	private static final String RECENT_FILES = "recentFiles";
 	private static UserPreferences instance;
 	private final Properties properties = new Properties();
 	/**
@@ -162,6 +163,19 @@ public class UserPreferences {
 	 */
 	public boolean getCenterWindow() {
 		return toBoolean(CENTER_WINDOW);
+	}
+
+	/**
+	 * Get the most recently opened disk images, newest first (one path per line).
+	 */
+	public String getRecentFiles() {
+		return properties.getProperty(RECENT_FILES, "");
+	}
+	/**
+	 * Set the most recently opened disk images, newest first (one path per line).
+	 */
+	public void setRecentFiles(String recentFiles) {
+		properties.setProperty(RECENT_FILES, recentFiles == null ? "" : recentFiles);
 	}
 
 	/**

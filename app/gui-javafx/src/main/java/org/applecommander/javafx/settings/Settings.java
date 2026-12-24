@@ -38,6 +38,7 @@ public abstract class Settings {
     private static final String IMPORT_TOKENIZE_APPLESOFT = "import_tokenize_applesoft";
     private static final String BACKUP_STRATEGY_SELECTION = "backup_strategy";
     private static final String BACKUP_STRATEGY_DIRECTORY = "backup_directory";
+    private static final String RECENT_FILES = "recent_files";
 
     public static Optional<File> getLastOpenedDirectory() {
         Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
@@ -153,5 +154,23 @@ public abstract class Settings {
             Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
             prefs.put(BACKUP_STRATEGY_DIRECTORY, path.toString());
         }
+    }
+
+    /// The most recently opened disk images, newest first.
+    public static RecentFiles getRecentFiles() {
+        Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
+        return RecentFiles.decode(prefs.get(RECENT_FILES, null), RecentFiles.DEFAULT_LIMIT);
+    }
+
+    public static void setRecentFiles(RecentFiles recentFiles) {
+        Objects.requireNonNull(recentFiles);
+        Preferences prefs = Preferences.userNodeForPackage(AppleCommanderFX.class);
+        prefs.put(RECENT_FILES, recentFiles.encode());
+    }
+
+    /// Remember an opened disk image at the top of the recent list.
+    public static void addRecentFile(File file) {
+        Objects.requireNonNull(file);
+        setRecentFiles(getRecentFiles().add(file.getAbsolutePath()));
     }
 }

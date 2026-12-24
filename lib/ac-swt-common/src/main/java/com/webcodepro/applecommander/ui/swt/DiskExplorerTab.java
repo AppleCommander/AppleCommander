@@ -35,6 +35,7 @@ import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
 import com.webcodepro.applecommander.ui.swt.util.BackgroundWork;
 import com.webcodepro.applecommander.ui.swt.util.DropDownSelectionListener;
+import com.webcodepro.applecommander.ui.swt.util.FileDrop;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.ui.swt.wizard.exportfile.ExportWizard;
@@ -855,6 +856,8 @@ public class DiskExplorerTab {
 		if (formatChanged) {
 			fileTable.dispose();
 			fileTable = new Table(sashForm, SWT.MULTI | SWT.FULL_SELECTION | SWT.BORDER);
+			// The new table accepts dropped disk images like the rest of the window.
+			FileDrop.install(fileTable);
 			fileTable.addListener(SWT.KeyUp, createFileKeyboardHandler());
 			fileTable.addListener(SWT.KeyUp, createToolbarCommandHandler());
 			fileTable.setHeaderVisible(true);
