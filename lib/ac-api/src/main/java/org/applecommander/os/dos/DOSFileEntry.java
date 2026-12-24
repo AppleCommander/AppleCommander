@@ -147,6 +147,12 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
         // Collect all the sectors, with special handling for possible sparse files ("T" only).
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
+            // Sanity test. If the T/S link is an invalid coordinate, just abort before we do something stupid.
+            int nextTrack = data.getUnsignedByte(NEXT_TRACK);
+            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
+            if (!device.getGeometry().isValid(nextTrack, nextSector)) {
+                return DOSLinkFollower.ContinuationFlag.FINISH;
+            }
             if (includeTSList) {
                 result.add(Coordinate.trackAndSector(t,s));
             }
@@ -179,6 +185,12 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         DOSLinkFollower follower = new DOSLinkFollower(device);
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
+            // Sanity test. If the T/S link is an invalid coordinate, just abort before we do something stupid.
+            int nextTrack = data.getUnsignedByte(NEXT_TRACK);
+            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
+            if (!device.getGeometry().isValid(nextTrack, nextSector)) {
+                return DOSLinkFollower.ContinuationFlag.FINISH;
+            }
             for (int i=TS_FIRST_PAIR; i<TrackSectorDevice.SECTOR_SIZE; i+=2) {
                 int track = data.getUnsignedByte(i);
                 if (track == 0) continue;
