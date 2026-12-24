@@ -117,16 +117,22 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
 
     // Scan the catalog
     public boolean checkCatalog(TrackSectorDevice device, final int firstTrack, final int firstSector) {
-        // Scan for links and check the ordering.
+        // Scan for links and check the ordering. We allow for a bit of leeway since people messed with these. Ugh.
         // Grand assumption for sector ordering: Next sector is current sector - 1:
-        for (int i=1; i<=firstSector; i++) {
-            DataBuffer data = device.readSector(firstTrack, i);
-            int nextTrack = data.getUnsignedByte(NEXT_TRACK);
-            int nextSector = data.getUnsignedByte(NEXT_SECTOR);
-            if (nextTrack == firstTrack) {
-                if (nextSector != i-1) {
-                    return false;
+        if (firstTrack == STANDARD_CATALOG_TRACK) {
+            int likely = 0;
+            int correct = 0;
+            for (int i=1; i<=firstSector; i++) {
+                DataBuffer data = device.readSector(firstTrack, i);
+                int nextTrack = data.getUnsignedByte(NEXT_TRACK);
+                int nextSector = data.getUnsignedByte(NEXT_SECTOR);
+                if (nextTrack == firstTrack) {
+                    likely++;
+                    if (nextSector == i-1) correct++;
                 }
+            }
+            if (correct < likely/2) {
+                return false;
             }
         }
         //
@@ -148,8 +154,8 @@ public class DOSFileStoreFactory implements FileStoreFactory, DOSConstants {
                     continue;
                 }
                 // Do some limited testing of the file name. "Good" is high bit set, but full expect someone clever
-                // used inverse characters.
-                for (int i=0; i<ENTRY_NAME_LENGTH; i++) {
+                // used inverse characters. We skip the 1st character because clever people do use zero. Ugh.
+                for (int i=1; i<ENTRY_NAME_LENGTH; i++) {
                     int ch = entry.getUnsignedByte(ENTRY_FILE_NAME+i);
                     if (ch == 0) {
                         errorCount.incrementAndGet();
