@@ -21,6 +21,7 @@ package io.github.applecommander.acx.command;
 
 import com.webcodepro.applecommander.storage.DirectoryEntry;
 import com.webcodepro.applecommander.storage.FileEntry;
+import com.webcodepro.applecommander.storage.FormattedDisk;
 import com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk;
 import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.StreamUtil;
@@ -95,9 +96,21 @@ public class ImportCommand extends ReadWriteDiskCommandOptions {
             }
         }
 
-        DirectoryEntry directory = selectedDisks().getFirst();
-        if (directoryName.isPresent()) {
-            String[] dirs = directoryName.get().split("/");
+        FormattedDisk disk = selectedDisks().getFirst();
+        DirectoryEntry directory = disk;
+        List<String> dirs = new ArrayList<>();
+        directoryName.ifPresent(name -> dirs.addAll(Arrays.asList(name.split("/"))));
+        // On a disk with folders, "--name SUB/FILE" means FILE in folder SUB (as for --dir), not a
+        // file named "SUB/FILE". DOS 3.3 has no folders and allows a slash in a name.
+        if (disk.canHaveDirectories() && overrides.fileName.filter(name -> name.contains("/")).isPresent()) {
+            String[] parts = overrides.fileName.get().split("/");
+            for (int i = 0; i < parts.length - 1; i++) {
+                dirs.add(parts[i]);
+            }
+            overrides.fileName = Optional.of(parts[parts.length - 1]);
+        }
+        dirs.removeIf(String::isEmpty);
+        if (!dirs.isEmpty()) {
             for (String dir : dirs) {
                 Optional<FileEntry> fileEntry = directory.getFiles().stream()
                         .filter(f -> dir.equalsIgnoreCase(f.getFilename()))

@@ -24,6 +24,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.webcodepro.applecommander.storage.*;
 import com.webcodepro.applecommander.storage.FormattedDisk.FileColumnHeader;
+import com.webcodepro.applecommander.storage.os.dos33.DosFileEntry;
+import com.webcodepro.applecommander.storage.os.prodos.ProdosFileEntry;
 import com.webcodepro.applecommander.util.TextBundle;
 import com.webcodepro.applecommander.util.filestreamer.FileStreamer;
 import com.webcodepro.applecommander.util.filestreamer.FileTuple;
@@ -35,6 +37,10 @@ import org.applecommander.source.Source;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -209,10 +215,45 @@ public class DirectoryLister {
 			for (int i=0; i<headers.size(); i++) {
 				file.addProperty(headers.get(i).getKey(), columns.get(i));
 			}
+			// The columns above are display text (for example "20,000" or "A=$2000"); "values" holds
+			// the same facts as plain numbers, booleans and ISO 8601 dates for programs to read.
+			file.add("values", values(tuple));
 		}
         @Override
 		public void last() {
 			System.out.println(gson.toJson(root));			
+		}
+
+		/** Machine-readable values for one directory entry. */
+		static JsonObject values(FileTuple tuple) {
+			FileEntry entry = tuple.fileEntry;
+			JsonObject values = new JsonObject();
+			values.addProperty("path", tuple.fullPath());
+			values.addProperty("name", entry.getFilename());
+			values.addProperty("type", entry.getFiletype());
+			values.addProperty("size", entry.getSize());
+			values.addProperty("locked", entry.isLocked());
+			values.addProperty("directory", entry.isDirectory());
+			values.addProperty("deleted", entry.isDeleted());
+			if (!entry.isDeleted() && !entry.isDirectory() && entry.needsAddress()) {
+				values.addProperty("address", entry.getAddress());
+			}
+			if (entry instanceof ProdosFileEntry prodos) {
+				values.addProperty("blocks", prodos.getBlocksUsed());
+				values.addProperty("auxType", prodos.getAuxiliaryType());
+				addDate(values, "created", prodos.getCreationDate());
+				addDate(values, "modified", prodos.getLastModificationDate());
+			} else if (entry instanceof DosFileEntry dos) {
+				values.addProperty("sectors", dos.getSectorsUsed());
+			}
+			return values;
+		}
+
+		private static void addDate(JsonObject values, String name, Date date) {
+			if (date != null) {
+				LocalDateTime local = LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
+				values.addProperty(name, local.truncatedTo(ChronoUnit.MINUTES).toString());
+			}
 		}
 	}
 }

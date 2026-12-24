@@ -81,7 +81,7 @@ public class AppleSingleFileFilter implements FileFilter {
 		// 0x04 B
 		case "B":
 			builder.fileType(0x06);		// BIN
-			//builder.auxType(???)		// FIXME address is not exposed?
+			builder.auxType(dos.getAddress());	// ProDOS keeps a BIN load address in the aux type
 			break;
 		// The rest we just default
 		default:
