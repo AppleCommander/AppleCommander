@@ -142,10 +142,14 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
             return Collections.emptyList();
         }
         final boolean sparseFile = "T".equalsIgnoreCase(getFileType());
-        List<TrackAndSectorCoordinate> result = new ArrayList<>();
         DOSLinkFollower follower = new DOSLinkFollower(device);
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
+        // Sanity test. This is for those disks with funky T/S entries (cracked ones for certain).
+        if (!device.getGeometry().isValid(coordinate)) {
+            return Collections.emptyList();
+        }
         // Collect all the sectors, with special handling for possible sparse files ("T" only).
+        List<TrackAndSectorCoordinate> result = new ArrayList<>();
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
             // Sanity test. If the T/S link is an invalid coordinate, just abort before we do something stupid.
             int nextTrack = data.getUnsignedByte(NEXT_TRACK);
@@ -169,6 +173,10 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                     return DOSLinkFollower.ContinuationFlag.FINISH;
                 }
                 int sector = data.getUnsignedByte(i+1);
+                if (!device.getGeometry().isValid(track, sector)) {
+                    // We found an invalid T/S, so we quit in an abundance of caution.
+                    return DOSLinkFollower.ContinuationFlag.FINISH;
+                }
                 result.add(Coordinate.trackAndSector(track, sector));
             }
             return DOSLinkFollower.ContinuationFlag.CONTINUE;
@@ -184,6 +192,10 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         List<TrackAndSectorCoordinate> result = new ArrayList<>();
         DOSLinkFollower follower = new DOSLinkFollower(device);
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
+        // Sanity test. This is for those disks with funky T/S entries (cracked ones for certain).
+        if (!device.getGeometry().isValid(coordinate)) {
+            return DataBuffer.create(TrackSectorDevice.SECTOR_SIZE);
+        }
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
             // Sanity test. If the T/S link is an invalid coordinate, just abort before we do something stupid.
             int nextTrack = data.getUnsignedByte(NEXT_TRACK);
