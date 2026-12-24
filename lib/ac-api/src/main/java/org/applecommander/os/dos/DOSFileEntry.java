@@ -141,9 +141,11 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         if (isDeleted()) {
             return Collections.emptyList();
         }
+        final boolean sparseFile = "T".equalsIgnoreCase(getFileType());
         List<TrackAndSectorCoordinate> result = new ArrayList<>();
         DOSLinkFollower follower = new DOSLinkFollower(device);
         TrackAndSectorCoordinate coordinate = getFirstTrackSectorListCoordinate();
+        // Collect all the sectors, with special handling for possible sparse files ("T" only).
         follower.follow(coordinate.track(), coordinate.sector(), (t,s,data) -> {
             if (includeTSList) {
                 result.add(Coordinate.trackAndSector(t,s));
@@ -157,6 +159,9 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
             }
             for (int i=TS_FIRST_PAIR; i<=offset; i+=2) {
                 int track = data.getUnsignedByte(i);
+                if (track == 0 && !sparseFile) {
+                    return DOSLinkFollower.ContinuationFlag.FINISH;
+                }
                 int sector = data.getUnsignedByte(i+1);
                 result.add(Coordinate.trackAndSector(track, sector));
             }
