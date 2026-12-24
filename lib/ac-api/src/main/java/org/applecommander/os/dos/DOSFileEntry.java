@@ -201,12 +201,16 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
         DataBuffer data = device.readList(getFileSectors(false));
         switch (getFileType()) {
             case "A", "I" -> {
-                int length = Math.min(data.getUnsignedShort(0), data.limit()-2);
-                data = data.slice(2, length);
+                if (data.limit() >= 2) {
+                    int length = Math.min(data.getUnsignedShort(0), data.limit() - 2);
+                    data = data.slice(2, length);
+                }
             }
             case "B" -> {
-                int length = Math.min(data.getUnsignedShort(2), data.limit()-4);
-                data = data.slice(4, length);
+                if (data.limit() >= 4) {
+                    int length = Math.min(data.getUnsignedShort(2), data.limit()-4);
+                    data = data.slice(4, length);
+                }
             }
             default -> {}
         }
