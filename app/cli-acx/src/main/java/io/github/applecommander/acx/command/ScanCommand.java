@@ -26,6 +26,7 @@ import io.github.applecommander.acx.base.ReusableCommandOptions;
 import org.applecommander.device.BlockDevice;
 import org.applecommander.device.Device;
 import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.filestore.ContentType.Subtype;
 import org.applecommander.filestore.*;
 import org.applecommander.filestore.FileStore;
 import org.applecommander.source.Source;
@@ -51,12 +52,15 @@ import static picocli.CommandLine.*;
                 if that are not 'understood' (either by the discovery mechanism or by the image
                 implementation itself). Finally, it *might* be useful to discover actual 'bad' images
                 in a collection.
-                
-                Note: 'scan' will refuse to process any filestore with more than 500 files. An appropriate
-                error will be generated for the log file.
+
+                A note on special handling:
+                * 'scan' will refuse to process any filestore with more than 200 files. An appropriate
+                  error will be generated for the log file.
+                * 'scan' has special processing for Zip files, only looking into likely archive
+                  files.  (This, hopefully, skips PDF and other non-Apple II content.)
                 """ })
 public class ScanCommand extends ReusableCommandOptions {
-    private static final int MAX_FILES_IN_DIRECTORY = 500;
+    private static final int MAX_FILES_IN_DIRECTORY = 200;
     private static final Logger LOG = Logger.getLogger(ScanCommand.class.getName());
 
     @Parameters(arity = "*", description = "directories to scan")
@@ -407,7 +411,9 @@ public class ScanCommand extends ReusableCommandOptions {
                 for (FileStore fileStore : ctx.fileStores) {
                     logicalDisks++;
                     imageType = fileStore.getType();
-                    readAllFiles(fileStore.getRootDirectory());
+                    // Special handling for Zip files (non-native, so ignore everything BUT archives).
+                    boolean onlyArchives = fileStore.getType().toLowerCase().contains("zip");
+                    readAllFiles(fileStore.getRootDirectory(), onlyArchives);
                     // Read all data
                     var list = strict ? errors : warnings;
                     // Read a device in its entirety
@@ -441,7 +447,7 @@ public class ScanCommand extends ReusableCommandOptions {
         }
 
         /** Read all files, capturing errors. */
-        private void readAllFiles(Directory dir) {
+        private void readAllFiles(Directory dir, final boolean onlyArchives) {
             directoriesVisited++;
             List<FileEntry> files;
             try {
@@ -458,8 +464,8 @@ public class ScanCommand extends ReusableCommandOptions {
                 if (errors.size() > MAX_ERRORS) return;
                 if (file.isDeleted()) {
                     deletedFiles++;
-                } else {
-                    file.get(Directory.class).ifPresentOrElse(this::readAllFiles, () -> {
+                } else if (!onlyArchives || file.getContentType().subtype == Subtype.FILE_STORE) {
+                    file.get(Directory.class).ifPresentOrElse(d -> readAllFiles(d, onlyArchives), () -> {
                         filesVisited++;
                         try {
                             if (file.getDataFork() != null) {
