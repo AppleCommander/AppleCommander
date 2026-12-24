@@ -482,7 +482,8 @@ public class ac {
 				if (ff instanceof BinaryFileFilter)
 					ff = new HexDumpFileFilter();
 				byte[] buf = ff.filter(entry);
-				String filename = ff.getSuggestedFileName(entry);
+				// Names come from the disk image; keep each one a plain name inside the directory.
+				String filename = AppleUtil.getNiceFilename(ff.getSuggestedFileName(entry));
 				File file = new File(directory + filename);
 				File dir = new File(directory);
 				dir.mkdirs();
@@ -490,7 +491,8 @@ public class ac {
 				output.write(buf, 0, buf.length);
 				output.close();
 			} else if (entry.isDirectory()) { 
-				writeFiles(((DirectoryEntry) entry).getFiles(),directory+entry.getFilename()+File.separator);
+				writeFiles(((DirectoryEntry) entry).getFiles(),
+						directory+AppleUtil.getNiceFilename(entry.getFilename())+File.separator);
 			}
 		}
 	}

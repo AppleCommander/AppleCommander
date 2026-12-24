@@ -377,20 +377,30 @@ public class AppleUtil {
 	 * "\" or ":" which are directory separators along with other
 	 * characters that are not allowed by various operating systems.
 	 * This method just sanitizes the filename.
+	 * <p>
+	 * The result is always a single file name component that stays in
+	 * the folder it is written to: control characters are dropped, and a
+	 * name made only of dots and spaces (such as "..", which Windows also
+	 * reaches from ".. ") has its dots replaced, so it never means the
+	 * current or parent folder. An empty result becomes "_".
 	 */
 	public static String getNiceFilename(String filename) {
-		StringBuffer buf = new StringBuffer();
+		StringBuilder buf = new StringBuilder();
 		for (int i=0; i<filename.length(); i++) {
 			char ch = filename.charAt(i);
 			if (ch == '\\' || ch == '/' || ch == '?' || ch == '*'
 				|| ch == ':' || ch == '"' || ch == '<' || ch == '>'
-				|| ch == '|') {
+				|| ch == '|' || ch < 0x20 || ch == 0x7f) {
 				// bad characters - skip them
 			} else {
 				buf.append(ch);
 			}
 		}
-		return buf.toString();
+		String nice = buf.toString();
+		if (nice.chars().allMatch(ch -> ch == '.' || ch == ' ')) {
+			nice = nice.replace('.', '_');
+		}
+		return nice.isBlank() ? "_" : nice;
 	}
 	
 	/**

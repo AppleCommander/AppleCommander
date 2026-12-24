@@ -155,4 +155,19 @@ public class AppleUtilTest {
 		assertEquals(0x0000, AppleUtil.getWordValue(data, 3));
 		assertEquals(0x0000, AppleUtil.getWordValue(data, 4));
 	}
+
+	@Test
+	public void testGetNiceFilename_staysOneNameInItsFolder() {
+		assertEquals("SUPER QUESTINTRO", AppleUtil.getNiceFilename("SUPER QUEST/INTRO"));
+		assertEquals("....ESCAPE", AppleUtil.getNiceFilename("../../ESCAPE"));
+		assertEquals("....ESCAPE", AppleUtil.getNiceFilename("..\\..\\ESCAPE"));
+		assertEquals("CEVIL", AppleUtil.getNiceFilename("C:\\EVIL"));
+		assertEquals("__", AppleUtil.getNiceFilename(".."));
+		assertEquals("__ ", AppleUtil.getNiceFilename(".. "));
+		assertEquals("_", AppleUtil.getNiceFilename("."));
+		assertEquals("_", AppleUtil.getNiceFilename(""));
+		assertEquals("_", AppleUtil.getNiceFilename("/"));
+		assertEquals("HELLO", AppleUtil.getNiceFilename("HEL\u0007LO"));
+		assertEquals("A.B", AppleUtil.getNiceFilename("A.B"));
+	}
 }
