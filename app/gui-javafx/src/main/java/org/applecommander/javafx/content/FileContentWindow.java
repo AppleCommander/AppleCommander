@@ -78,6 +78,8 @@ public class FileContentWindow {
 
         initToolbar();
         this.toggleGroup = new ToggleGroup();
+        // A picture file shows as its picture first (the same picture export gives).
+        PictureView.pictureOf(fileEntry).ifPresent(picture -> addView(new PictureView(this, picture)));
         switch (fileEntry.getContentType().subtype) {
             case BASIC -> addView(new BASICView(this));
             case BASIC_VARIABLES -> addView(new VariablesView(this));
@@ -197,7 +199,11 @@ public class FileContentWindow {
                 this.viewCustomizationButtons);
     }
 
-    private void updateStatusBar() {
+    /// Refresh the status bar; views call it when their status text changes.
+    public void updateStatusBar() {
+        if (currentView == null) {
+            return;     // still building the views; the constructor updates it at the end
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
 
