@@ -583,6 +583,9 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			// fall through to BinaryFileFilter...
 			break;
 		case 0xca:		// ICN
+			if (!GraphicsFileFilter.isQuickDraw2IconFile(getFileData())) {
+				break;		// not icons (some disks give other files this type)
+			}
 			{	// This is a trick to fix the scope on the filter variable...
 				GraphicsFileFilter filter = new GraphicsFileFilter();
 				filter.setMode(GraphicsFileFilter.MODE_QUICKDRAW2_ICON);

@@ -100,22 +100,11 @@ public class GraphicsFileFilter implements FileFilter {
 			return new byte[0];
 		}
 		if (isQuickDraw2Icon()) {
-			AppleImage[] icons = buildQuickDraw2Icons(fileEntry);
-			int width = 0;
-			for (int i=0; i<icons.length; i+=2) {
-				width+= icons[i].getWidth();
-			}
-			int height = icons[0].getHeight() + icons[1].getHeight();
-			image = AppleImage.create(width, height);
-			int x = 0;
-			for (int i=0; i<icons.length; i++) {
-				if (i % 2 == 0) {		// the actual icon
-					copyImage(image, icons[i], x, 0);
-				} else {				// the mask - note that height and width is 
-										// assumed to be same between icon and its mask
-					copyImage(image, icons[i], x, icons[i].getHeight());
-					x+= icons[i].getWidth();
-				}
+			try {
+				image = buildQuickDraw2IconSheet(fileData);
+			} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+				// Not an icon file (or damaged): show the bytes instead.
+				return new BinaryFileFilter().filter(fileEntry);
 			}
 		} else if (isSuperHiresMode()) {
 			if (fileData.length < 32767) {	// leaves 1 byte of leeway
@@ -414,40 +403,117 @@ public class GraphicsFileFilter implements FileFilter {
 	 */
 	public AppleImage[] buildQuickDraw2Icons(FileEntry fileEntry) {
 		List<AppleImage> icons = new ArrayList<>();
-		int offset = 26;	// skip file header
 		byte[] filedata = fileEntry.getFileData();
-		while (offset < filedata.length) {
-			int iDataLen = AppleUtil.getWordValue(filedata, offset);
-			if (iDataLen == 0) break;	// end of file
+		for (int offset : quickDraw2IconRecords(filedata)) {
 			AppleImage[] imageAndMask = buildQuickDraw2IconAndMask(filedata, offset+86);
 			icons.add(imageAndMask[0]);
 			icons.add(imageAndMask[1]);
-			offset+= iDataLen;
 		}
 		AppleImage[] images = new AppleImage[icons.size()];
-		icons.toArray(images); 
+		icons.toArray(images);
 		return images;
 	}
-	
+
 	/**
-	 * Each icon is composed of two images - one an icon and the other is the mask.
+	 * Find the icon records of an icon file: a 26-byte file header, then records that each
+	 * start with their length (a word) and end with a length of zero or the end of the file.
+	 * Each record holds an 80-byte path and name pattern, a file type and auxiliary type, then
+	 * the large icon and the small icon (see {@link #buildQuickDraw2IconAndMask}).
+	 * @throws IllegalArgumentException when a record does not fit that layout
+	 */
+	/** True when the bytes are an icon file this filter draws (see {@link #quickDraw2IconRecords}). */
+	public static boolean isQuickDraw2IconFile(byte[] filedata) {
+		try {
+			quickDraw2IconRecords(filedata);
+			return true;
+		} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+			return false;
+		}
+	}
+
+	protected static List<Integer> quickDraw2IconRecords(byte[] filedata) {
+		List<Integer> records = new ArrayList<>();
+		int offset = 26;	// skip file header
+		while (offset + 2 <= filedata.length) {
+			int iDataLen = AppleUtil.getWordValue(filedata, offset);
+			if (iDataLen == 0) break;	// end of file
+			int large = offset + 86;
+			int small = large + quickDraw2IconLength(filedata, large);
+			int end = small + quickDraw2IconLength(filedata, small);
+			if (end != offset + iDataLen || end > filedata.length) {
+				throw new IllegalArgumentException("Icon record at " + offset + " does not fit its length"); //$NON-NLS-1$
+			}
+			records.add(offset);
+			offset = end;
+		}
+		if (records.isEmpty()) {
+			throw new IllegalArgumentException("No icons"); //$NON-NLS-1$
+		}
+		return records;
+	}
+
+	/** The length of an icon: an 8-byte header (type, size, height, width), the image and the mask. */
+	private static int quickDraw2IconLength(byte[] filedata, int offset) {
+		if (offset + 8 > filedata.length) {
+			throw new IllegalArgumentException("Icon header past the end of the file"); //$NON-NLS-1$
+		}
+		int iconSize = AppleUtil.getWordValue(filedata, offset+2);
+		int iconHeight = AppleUtil.getWordValue(filedata, offset+4);
+		int iconWidth = AppleUtil.getWordValue(filedata, offset+6);
+		if (iconHeight == 0 || iconWidth == 0 || iconSize != iconHeight * (1 + (iconWidth - 1) / 2)) {
+			throw new IllegalArgumentException("Icon size does not match its height and width"); //$NON-NLS-1$
+		}
+		return 8 + 2 * iconSize;
+	}
+
+	/**
+	 * Draw an icon file as a sheet: each record's large icon over its mask, side by side
+	 * with a 2-pixel gap, on a white page.
+	 */
+	protected AppleImage buildQuickDraw2IconSheet(byte[] filedata) {
+		List<AppleImage[]> icons = new ArrayList<>();
+		int width = 0, height = 0;
+		for (int offset : quickDraw2IconRecords(filedata)) {
+			AppleImage[] imageAndMask = buildQuickDraw2IconAndMask(filedata, offset+86);
+			icons.add(imageAndMask);
+			width += imageAndMask[0].getWidth() + 2;
+			height = Math.max(height, imageAndMask[0].getHeight());
+		}
+		AppleImage image = AppleImage.create(width - 2, 2 * height + 2);
+		for (int y = 0; y < image.getHeight(); y++) {
+			for (int x = 0; x < image.getWidth(); x++) {
+				image.setPoint(x, y, 0xffffff);
+			}
+		}
+		int x = 0;
+		for (AppleImage[] imageAndMask : icons) {
+			copyImage(image, imageAndMask[0], x, 0);
+			copyImage(image, imageAndMask[1], x, height + 2);
+			x += imageAndMask[0].getWidth() + 2;
+		}
+		return image;
+	}
+
+	/**
+	 * Each icon is composed of two images - one an icon and the other is the mask. A row
+	 * of either is 1 + (width - 1) / 2 bytes, two pixels to a byte.
 	 */
 	protected AppleImage[] buildQuickDraw2IconAndMask(byte[] filedata, int offset) {
-		boolean colorIcon = AppleUtil.getWordValue(filedata, offset) == 0x8000;
-		//int iconSize = AppleUtil.getWordValue(filedata, offset+2);
+		boolean colorIcon = (AppleUtil.getWordValue(filedata, offset) & 0x8000) != 0;
+		int iconSize = AppleUtil.getWordValue(filedata, offset+2);
 		int iconHeight = AppleUtil.getWordValue(filedata, offset+4);
 		int iconWidth = AppleUtil.getWordValue(filedata, offset+6);
 		AppleImage[] iconAndMask = new AppleImage[2];
 		offset+= 8;
 		iconAndMask[0] = buildQuickDraw2IconOrMask(filedata, colorIcon, iconHeight, iconWidth, offset);
-		int bytesWide = 1 + ((iconWidth - 1) / 2);
-		offset+= bytesWide * iconHeight;
+		offset+= iconSize;
 		iconAndMask[1] = buildQuickDraw2IconOrMask(filedata, false, iconHeight, iconWidth, offset);
 		return iconAndMask;
 	}
-	
+
 	/**
-	 * Build an image of an individual icon or its mask. 
+	 * Build an image of an individual icon or its mask. Each byte holds two pixels, the
+	 * left one in the high four bits, as in a super hi-res screen.
 	 */
 	protected AppleImage buildQuickDraw2IconOrMask(byte[] filedata, boolean isColor, int height, int width, int offset) {
 		AppleImage icon = AppleImage.create(width, height);
@@ -463,22 +529,14 @@ public class GraphicsFileFilter implements FileFilter {
 				0x888888, 0x999999, 0xaaaaaa, 0xbbbbbb,
 				0xcccccc, 0xdddddd, 0xeeeeee, 0xffffff
 		};
+		int bytesPerRow = 1 + (width - 1) / 2;
 		for (int y=0; y<height; y++) {
 			for (int x=0; x<width; x++) {
-				if (x > 0 && x%2 == 0) {
-					offset++;
-				}
-				int byteValue = AppleUtil.getUnsignedByte(filedata[offset]);
-				int pixel = 0;
-				if (x%2 == 0) {
-					pixel = byteValue & 0x0f;
-				} else {
-					pixel = byteValue & 0xf0 >> 4;
-				}
+				int byteValue = AppleUtil.getUnsignedByte(filedata[offset + y * bytesPerRow + x / 2]);
+				int pixel = (x % 2 == 0) ? byteValue >> 4 : byteValue & 0x0f;
 				int color = isColor ? colors[pixel] : grays[pixel];
 				icon.setPoint(x, y, color);
 			}
-			offset++;
 		}
 		return icon;
 	}
