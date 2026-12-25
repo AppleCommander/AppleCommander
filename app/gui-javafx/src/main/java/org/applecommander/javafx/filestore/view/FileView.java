@@ -19,6 +19,7 @@
  */
 package org.applecommander.javafx.filestore.view;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.*;
@@ -26,6 +27,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.SortedList;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -36,15 +38,10 @@ import javafx.scene.input.*;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 import org.applecommander.applesingle.AppleSingle;
-import org.applecommander.bastools.api.Configuration;
-import org.applecommander.bastools.api.ModernTokenReader;
-import org.applecommander.bastools.api.Parser;
-import org.applecommander.bastools.api.Visitors;
-import org.applecommander.bastools.api.model.Program;
-import org.applecommander.bastools.api.model.Token;
 import org.applecommander.capability.Capability;
 import org.applecommander.change.ChangeListener;
 import org.applecommander.filestore.ConfigurationOption.StringConfigurationOption;
@@ -61,7 +58,6 @@ import org.applecommander.javafx.settings.ExportOption;
 import org.applecommander.javafx.settings.Settings;
 import org.applecommander.source.Source;
 import org.applecommander.source.Sources;
-import org.applecommander.transfer.ProdosAttributePreservation;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.ui.ColumnDataType;
 import org.applecommander.ui.ColumnOption;
@@ -76,6 +72,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.UnaryOperator;
 
 import static org.applecommander.javafx.FxUtils.*;
@@ -399,44 +396,10 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
                 ProdosAttributes prodosAttributes = ProdosAttributes.from(appleSingle);
                 createFile(prodosAttributes);
                 success = true;
-            } else if (db.hasFiles()) {
-                // From the file system.
-                List<File> files = db.getFiles();
-                while (!files.isEmpty()) {
-                    File file = files.getFirst();
-                    files.remove(file);
-                    if (ProdosAttributePreservation.test(file.toPath())) {
-                        ProdosAttributePreservation attrs = ProdosAttributePreservation.parse(file.toPath());
-                        createFile(attrs.toProdosAttributes());
-                    }
-                    else if (AppleSingle.test(file) && Settings.isImportDecodeAppleSingle()) {
-                        AppleSingle appleSingle = AppleSingle.read(file);
-                        ProdosAttributes prodosAttributes = ProdosAttributes.from(appleSingle);
-                        createFile(prodosAttributes);
-                    }
-                    else {
-                        byte[] data = Files.readAllBytes(file.toPath());
-                        ProdosAttributes.Builder builder = ProdosAttributes.builder()
-                                .BIN(0x0000).name(file.getName())
-                                .dataFork(data);
-                        String alternateName = file.getName();
-                        if (alternateName.lastIndexOf('.') != -1) {
-                            alternateName = alternateName.substring(0, alternateName.lastIndexOf('.'));
-                        }
-                        if (file.getName().endsWith(".bas") && Settings.isImportTokenizeApplesoft()) {
-                            Configuration config = Configuration.builder().sourceFile(file).build();
-                            Queue<Token> tokens = ModernTokenReader.tokenize(file);
-                            Parser parser = new Parser(tokens);
-                            Program program = parser.parse();
-                            data = Visitors.byteVisitor(config).dump(program);
-                            builder.BAS(config.startAddress).name(alternateName).dataFork(data);
-                        }
-                        else if (file.getName().endsWith(".txt")) {
-                            builder.TXT().name(alternateName);
-                        }
-                        createFile(builder.get());
-                    }
-                }
+            } else if (db.hasFiles() && selectedDirectory.get() instanceof WritableDirectory directory) {
+                // From the file system. The files are imported in the background; the drop
+                // itself is complete once the work has started.
+                importFiles(new ArrayList<>(db.getFiles()), directory);
                 success = true;
             }
         } catch (Throwable e) {
@@ -444,6 +407,52 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
         }
         event.setDropCompleted(success);
         event.consume();
+    }
+
+    /// Import host files into the directory on the shared background executor, one at a
+    /// time, with progress and Cancel in the window's footer. Files imported before a
+    /// cancel or an error stay, and the user is told how many were imported.
+    private void importFiles(List<File> files, WritableDirectory directory) {
+        // Settings are read here, on the JavaFX thread, before the work starts.
+        FileImporter importer = new FileImporter(new FileImporter.Options(
+                Settings.isImportDecodeAppleSingle(), Settings.isImportTokenizeApplesoft()));
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        Task<FileImporter.Result> task = new Task<>() {
+            @Override
+            protected FileImporter.Result call() {
+                updateMessage(String.format("Importing %d files...", files.size()));
+                updateProgress(0, files.size());
+                return importer.importFiles(files, directory::createFrom, cancelRequested::get,
+                        (imported, total, file) -> {
+                            updateProgress(imported, total);
+                            updateMessage(String.format("Imported %d of %d: %s", imported, total, file.getName()));
+                        });
+            }
+        };
+        fileStoreWindow.runInBackground(task, () -> cancelRequested.set(true), result -> {
+            if (result.imported() > 0) {
+                fileStoreWindow.addChange();
+            }
+            populateDiskRows();
+            if (result.failed()) {
+                FxUtils.showErrorDialog(String.format("Unable to import %s (%d of %d files imported)",
+                        result.failedFile().getName(), result.imported(), result.total()), result.error());
+            }
+            else if (result.cancelled()) {
+                Alert alert = new Alert(Alert.AlertType.INFORMATION);
+                alert.initOwner(fileStoreWindow.getPrimaryStage());
+                alert.setTitle("Import Cancelled");
+                alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);    // the whole message, not cut off
+                alert.setHeaderText("Import cancelled.");
+                alert.setContentText(String.format("%d of %d files were imported before the import was cancelled.",
+                        result.imported(), result.total()));
+                alert.showAndWait();
+            }
+        }, t -> {
+            // Not expected: the importer reports its own errors in the result.
+            populateDiskRows();
+            FxUtils.showErrorDialog("Unable to drop files", t);
+        });
     }
 
     private void onDragOverHandler(DragEvent event) {
@@ -702,6 +711,10 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
     /// Note that the base `EventObject` has a source that needs to be cast to the proper interface.
     @Override
     public void stateChanged(FileStoreChangeEvent event) {
+        if (!Platform.isFxApplicationThread()) {
+            // A background import is changing the disk; it refreshes the list when it ends.
+            return;
+        }
         boolean refresh = switch (event.getChangeType()) {
             case FILE_CREATED -> true;
             case FILE_DELETED -> true;

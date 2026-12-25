@@ -45,24 +45,38 @@ public class ImageCanvasAdapter implements ContentTypeAdapter {
 		if (printer == null) return;	// Print was cancelled
 		new Thread(new Runnable() {
 			public void run() {
-				printer.startJob(getPrintJobName());
-				printer.startPage();
-				Point dpi = printer.getDPI();
-				Image image = getImageCanvas().getImage();
-				int imageWidth = image.getImageData().width;
-				int imageHeight = image.getImageData().height;
-				int printedWidth = imageWidth * (dpi.x / 96);
-				int printedHeight = imageHeight * (dpi.y / 96);
-				GC gc = new GC(printer);
-				gc.drawImage(image,
-					0, 0, imageWidth, imageHeight,
-					0, 0, printedWidth, printedHeight);
-				printer.endPage();
-				printer.endJob();
-				gc.dispose();
-				printer.dispose();
+				GC gc = null;
+				try {
+					printer.startJob(getPrintJobName());
+					printer.startPage();
+					Point dpi = printer.getDPI();
+					Image image = getImageCanvas().getImage();
+					int imageWidth = image.getImageData().width;
+					int imageHeight = image.getImageData().height;
+					int printedWidth = scaleToPrinter(imageWidth, dpi.x);
+					int printedHeight = scaleToPrinter(imageHeight, dpi.y);
+					gc = new GC(printer);
+					gc.drawImage(image,
+						0, 0, imageWidth, imageHeight,
+						0, 0, printedWidth, printedHeight);
+					printer.endPage();
+					printer.endJob();
+				} finally {
+					if (gc != null) gc.dispose();
+					printer.dispose();
+				}
 			}
 		}).start();
+	}
+
+	/**
+	 * Scale a length in screen pixels (96 per inch) to printer dots at the
+	 * given printer resolution, keeping the fraction: integer division
+	 * printed a 300 dpi page at 3x instead of 3.125x, and a printer under
+	 * 96 dpi at zero size.
+	 */
+	public static int scaleToPrinter(int pixels, int printerDpi) {
+		return (int) Math.round(pixels * (printerDpi / 96.0));
 	}
 	
 	public void selectAll() {

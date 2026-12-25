@@ -23,6 +23,7 @@ import com.webcodepro.applecommander.storage.*;
 import com.webcodepro.applecommander.ui.AppleCommander;
 import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
+import com.webcodepro.applecommander.ui.swt.util.BackgroundWork;
 import com.webcodepro.applecommander.ui.swt.util.ImageCanvas;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
 import com.webcodepro.applecommander.ui.swt.wizard.comparedisks.CompareDisksWizard;
@@ -34,6 +35,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.DisposeEvent;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.graphics.Cursor;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -54,6 +56,7 @@ public class SwtAppleCommander implements Listener {
 	private final TextBundle textBundle = UiBundle.getInstance();
 	private ImageCanvas imageCanvas;
 	private static ImageManager imageManager;
+	private int busyCount;
 
 	/**
 	 * Launch SwtAppleCommander.
@@ -79,25 +82,50 @@ public class SwtAppleCommander implements Listener {
 	}
 	
 	/**
-	 * Open a specific file.
+	 * Open a specific file. The image is read on a worker thread with a busy
+	 * cursor showing; the window opens on the user-interface thread.
 	 */
 	public void open(String fullpath) {
-		try {
+		Display display = Display.getCurrent();
+		setBusy(display, true);
+		BackgroundWork.start(BackgroundWork.uiThread(display), context -> {
             Source source = Sources.create(fullpath).orElseThrow();
             DiskFactory.Context ctx = Disks.inspect(source);
-			FormattedDisk[] formattedDisks = ctx.disks.toArray(new FormattedDisk[0]);
-            if (formattedDisks.length > 0) {
-                DiskWindow window = new DiskWindow(shell, formattedDisks, imageManager);
-                window.open();
-            }
-            else {
-                showUnrecognizedDiskFormatMessage(fullpath);
-            }
-		} catch (Exception ex) {
-			ex.printStackTrace();
+			return ctx.disks.toArray(new FormattedDisk[0]);
+		}, (formattedDisks, cancelled) -> {
+			setBusy(display, false);
+			try {
+	            if (formattedDisks.length > 0) {
+	                DiskWindow window = new DiskWindow(shell, formattedDisks, imageManager);
+	                window.open();
+	            }
+	            else {
+	                showUnrecognizedDiskFormatMessage(fullpath);
+	            }
+			} catch (Exception ex) {
+				ex.printStackTrace();
+				showUnexpectedErrorMessage(fullpath);
+			}
+		}, error -> {
+			setBusy(display, false);
+			error.printStackTrace();
 			showUnexpectedErrorMessage(fullpath);
-		}			
+		});
+	}
 
+	/**
+	 * Show or clear the busy cursor on every open window while disk images load.
+	 * Runs on the user-interface thread; nested opens keep the cursor until the last ends.
+	 */
+	private void setBusy(Display display, boolean busy) {
+		busyCount += busy ? 1 : -1;
+		if (busy && busyCount != 1 || !busy && busyCount != 0) {
+			return;
+		}
+		Cursor cursor = busy ? display.getSystemCursor(SWT.CURSOR_WAIT) : null;
+		for (Shell openShell : display.getShells()) {
+			openShell.setCursor(cursor);
+		}
 	}
 	
 	/**
