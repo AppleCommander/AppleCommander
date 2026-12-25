@@ -67,6 +67,14 @@ files:
     type: temporary
     prefix: testdisk
     suffix: .po
+  testdisk.dsk.gz:
+    type: temporary
+    prefix: testdisk
+    suffix: .dsk.gz
+  testdisk.po.gz:
+    type: temporary
+    prefix: testdisk
+    suffix: .po.gz
 
 tests:
   - name: ticket192
@@ -79,6 +87,35 @@ tests:
       - command: acx import -d $disk $txtfile --name TESTFILE
       - command: acx rm -d $disk TESTFILE
       - command: acx import -d $disk $txtfile --name TESTFILE
+
+  - name: gzip image
+    variables:
+      # A disk named *.gz is read through gzip and written back compressed.
+      flag: ["--dos", "--prodos"]
+      disk: ["$testdisk.dsk.gz", "$testdisk.po.gz"]
+      format: ["Disk Format: DOS 3.3", "Disk Format: ProDOS"]
+    steps:
+      - command: acx mkdisk -d $disk $flag
+      - command: acx import -d $disk --text-high $txtfile --name TESTFILE
+      - command: acx info -d $disk
+        criteria:
+          match: contains
+        stdout: $format
+      - command: acx get -d $disk TESTFILE
+        criteria:
+          whitespace: trim
+        stdout: $txtfile
+      - command: acx rm -d $disk TESTFILE
+      - command: acx import -d $disk --text-high $txtfile --name TESTFILE2
+      - command: acx get -d $disk TESTFILE2
+        criteria:
+          whitespace: trim
+        stdout: $txtfile
+      # Reopened after the writes, the image is still gzip-compressed.
+      - command: acx info -d $disk
+        criteria:
+          match: contains
+        stdout: "Compressed Size (*.gz)"
 
   - name: big exercise
     variables:
