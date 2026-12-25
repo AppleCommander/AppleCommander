@@ -323,7 +323,16 @@ public class DiskExplorerTab {
 			}
 		});
 		item.setEnabled(NameRules.canRenameVolume(disks[0]));
-		
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("StartupProgramMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				changeStartupProgram();
+			}
+		});
+		item.setEnabled(disks[0] instanceof DosFormatDisk dos && dos.getStartupProgram().isPresent());
+
 		item = new MenuItem(menu, SWT.SEPARATOR);
 
 		item = new MenuItem(menu, SWT.CASCADE);
@@ -502,19 +511,38 @@ public class DiskExplorerTab {
 		}
 	}
 
-	/** Ask for a new volume name for the disk selected in the tree (ProDOS and Pascal). */
+	/** Ask for a new volume name for the disk selected in the tree (ProDOS and Pascal), or a DOS 3.3 volume number. */
 	protected void renameVolume() {
 		FormattedDisk disk = getSelectedDirectory().getFormattedDisk();
 		if (!NameRules.canRenameVolume(disk)) return;
+		boolean dos = disk instanceof DosFormatDisk;
 		String typed = SwtUtil.askForName(shell, textBundle.get("RenameVolumeTitle"), //$NON-NLS-1$
-				textBundle.get("RenameVolumePrompt"), disk.getDiskName().replace("/", "")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				textBundle.get(dos ? "RenameVolumeDosPrompt" : "RenameVolumePrompt"), //$NON-NLS-1$ //$NON-NLS-2$
+				dos ? Integer.toString(((DosFormatDisk) disk).getVolumeNumber()) : disk.getDiskName().replace("/", "")); //$NON-NLS-1$ //$NON-NLS-2$
 		if (typed == null) return;
 		String name = NameRules.volumeName(disk, typed).orElse(null);
 		if (name == null) return;
-		disk.setDiskName(name);
+		try {
+			disk.setDiskName(name);
+		} catch (IllegalArgumentException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("RenameVolumeTitle"), e.getMessage()); //$NON-NLS-1$
+			return;
+		}
 		for (TreeItem item : directoryTree.getItems()) {
 			if (item.getData() == disk) item.setText(disk.getDiskName());
 		}
+		afterNameChange();
+	}
+
+	/** Ask for the program a DOS 3.3 disk runs when it boots (the name given to INIT). */
+	protected void changeStartupProgram() {
+		if (!(getSelectedDirectory().getFormattedDisk() instanceof DosFormatDisk disk)) return;
+		String current = disk.getStartupProgram().orElse(null);
+		if (current == null) return;
+		String typed = SwtUtil.askForName(shell, textBundle.get("StartupProgramTitle"), //$NON-NLS-1$
+				textBundle.get("StartupProgramPrompt"), current); //$NON-NLS-1$
+		if (typed == null || typed.isBlank()) return;
+		disk.setStartupProgram(typed);
 		afterNameChange();
 	}
 

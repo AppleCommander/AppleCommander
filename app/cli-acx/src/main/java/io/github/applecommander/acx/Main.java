@@ -65,6 +65,7 @@ import java.util.logging.Logger;
             ReorderCommand.class,
             RenameDiskCommand.class,
             RmdirCommand.class,
+            StartupCommand.class,
             ScanCommand.class,
             SearchCommand.class,
             UnlockCommand.class,

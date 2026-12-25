@@ -23,6 +23,7 @@ import com.webcodepro.applecommander.storage.DirectoryEntry;
 import com.webcodepro.applecommander.storage.DiskException;
 import com.webcodepro.applecommander.storage.FileEntry;
 import com.webcodepro.applecommander.storage.FormattedDisk;
+import com.webcodepro.applecommander.storage.os.dos33.DosFormatDisk;
 import com.webcodepro.applecommander.storage.os.pascal.PascalFormatDisk;
 import com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk;
 
@@ -36,9 +37,9 @@ public final class NameRules {
 	private NameRules() {
 	}
 
-	/** True when the disk's volume can be renamed (ProDOS and Pascal). */
+	/** True when the disk's volume can be renamed (DOS 3.3 volume number, ProDOS and Pascal names). */
 	public static boolean canRenameVolume(FormattedDisk disk) {
-		return disk instanceof ProdosFormatDisk || disk instanceof PascalFormatDisk;
+		return disk instanceof DosFormatDisk || disk instanceof ProdosFormatDisk || disk instanceof PascalFormatDisk;
 	}
 
 	/**
@@ -47,6 +48,10 @@ public final class NameRules {
 	 * was typed.
 	 */
 	public static Optional<String> volumeName(FormattedDisk disk, String typed) {
+		if (disk instanceof DosFormatDisk) {
+			// A DOS 3.3 volume is a number; setDiskName checks it.
+			return typed == null || typed.isBlank() ? Optional.empty() : Optional.of(typed.strip());
+		}
 		String name = fileName(disk, typed).orElse(null);
 		if (name == null) {
 			return Optional.empty();

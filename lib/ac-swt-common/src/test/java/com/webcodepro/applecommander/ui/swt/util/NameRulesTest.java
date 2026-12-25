@@ -27,6 +27,9 @@ import com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk;
 import org.applecommander.device.BlockDevice;
 import org.applecommander.device.ProdosOrderedBlockDevice;
 import org.applecommander.source.DataBufferSource;
+import com.webcodepro.applecommander.storage.os.dos33.DosFormatDisk;
+import org.applecommander.device.OrderedTrackSectorDevice;
+import org.applecommander.device.SectorOrder;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,5 +68,16 @@ public class NameRulesTest {
 		assertEquals("LONGVOL", name);
 		disk.setDiskName(name);
 		assertTrue(disk.getDiskName().contains("LONGVOL"));
+	}
+
+	@Test
+	public void dosVolumeIsANumber() {
+		DosFormatDisk disk = DosFormatDisk.create("d.dsk", new OrderedTrackSectorDevice(
+				DataBufferSource.create(DiskConstants.APPLE_140KB_DISK, "d").get(), SectorOrder.DOS))[0];
+		assertTrue(NameRules.canRenameVolume(disk));
+		disk.setDiskName(NameRules.volumeName(disk, " 42 ").orElseThrow());
+		assertEquals(42, disk.getVolumeNumber());
+		assertTrue(NameRules.volumeName(disk, " ").isEmpty());
+		assertThrows(IllegalArgumentException.class, () -> disk.setDiskName("VOLUME"));
 	}
 }

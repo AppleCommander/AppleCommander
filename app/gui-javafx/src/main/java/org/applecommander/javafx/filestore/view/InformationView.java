@@ -19,22 +19,35 @@
  */
 package org.applecommander.javafx.filestore.view;
 
+import com.webcodepro.applecommander.storage.FormattedDisk;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.Border;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.TilePane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import org.applecommander.filestore.FileStore;
+import org.applecommander.javafx.FxUtils;
 import org.applecommander.javafx.filestore.FileStoreWindow;
 import org.applecommander.javafx.filestore.ViewMode;
 
+import java.util.Optional;
+import java.util.function.BiConsumer;
+
 public class InformationView extends ScrollPane {
+    private final FileStoreWindow fileStoreWindow;
     private final TilePane tilePane;
+    private final Button renameVolumeButton = new Button("Rename Volume...");
+    private final Button startupButton = new Button("Startup Program...");
 
     public InformationView(FileStoreWindow fileStoreWindow) {
+        this.fileStoreWindow = fileStoreWindow;
         fileStoreWindow.fileStoreSelection().selectedItemProperty().addListener((_, _, newValue) -> {
             updateInformationPanes(newValue);
         });
@@ -48,7 +61,16 @@ public class InformationView extends ScrollPane {
         tilePane.setHgap(10);
         tilePane.setVgap(10);
         tilePane.setPadding(new Insets(10, 10, 10, 10));
-        setContent(tilePane);
+        renameVolumeButton.setOnAction(_ -> selectedDisk().ifPresent(disk ->
+                ask(disk, "Rename Volume", VolumeEdits.renamePrompt(disk), VolumeEdits.currentName(disk),
+                        VolumeEdits::renameVolume)));
+        startupButton.setOnAction(_ -> selectedDisk().ifPresent(disk ->
+                ask(disk, "Startup Program", "Program DOS runs when this disk boots:",
+                        VolumeEdits.startupProgram(disk).orElse(""),
+                        (d, name) -> ((com.webcodepro.applecommander.storage.os.dos33.DosFormatDisk) d).setStartupProgram(name))));
+        HBox buttons = new HBox(10, renameVolumeButton, startupButton);
+        buttons.setPadding(new Insets(10, 10, 0, 10));
+        setContent(new VBox(buttons, tilePane));
 
         setFitToWidth(true);
         setHbarPolicy(ScrollBarPolicy.NEVER);
@@ -58,7 +80,33 @@ public class InformationView extends ScrollPane {
         managedProperty().bind(visibleProperty());
     }
 
+    private Optional<FormattedDisk> selectedDisk() {
+        FileStore fileStore = fileStoreWindow.fileStoreSelection().getSelectedItem();
+        return fileStore == null ? Optional.empty() : fileStore.get(FormattedDisk.class);
+    }
+
+    private void ask(FormattedDisk disk, String title, String prompt, String initial, BiConsumer<FormattedDisk,String> change) {
+        TextInputDialog dialog = new TextInputDialog(initial);
+        dialog.initOwner(fileStoreWindow.getPrimaryStage());
+        dialog.setTitle(title);
+        dialog.setHeaderText(null);
+        dialog.setContentText(prompt);
+        dialog.showAndWait().ifPresent(text -> {
+            try {
+                change.accept(disk, text);
+                fileStoreWindow.addChange();
+            } catch (RuntimeException e) {
+                FxUtils.showErrorDialog("Unable to change the volume", e);
+            }
+        });
+    }
+
     public void updateInformationPanes(FileStore fileStore) {
+        Optional<FormattedDisk> disk = fileStore == null ? Optional.empty() : fileStore.get(FormattedDisk.class);
+        renameVolumeButton.setVisible(disk.filter(VolumeEdits::canRenameVolume).isPresent());
+        renameVolumeButton.setManaged(renameVolumeButton.isVisible());
+        startupButton.setVisible(disk.flatMap(VolumeEdits::startupProgram).isPresent());
+        startupButton.setManaged(startupButton.isVisible());
         tilePane.getChildren().clear();
         if (fileStore != null) {
             fileStore.information().forEach(group -> {
