@@ -48,7 +48,7 @@ public class Host {
 			prefDir = userHome + "/.";
 		}
 		else if (windows) {
-			prefDir = userHome;
+			prefDir = userHome + File.separator;	// the folder itself, not a name beside it
 		}
 		else {
 			prefDir = "";
@@ -60,7 +60,7 @@ public class Host {
 	/**
 	 * Get the host specific preferences directory.
 	 * On Mac OS X, this is ~/Library/Preferences/.
-	 * On other host systems, it is the empty string.
+	 * On Windows, it is the home folder with a trailing separator; on Linux, a dot-file prefix in it.
 	 * @return The empty string or the Mac OS X preferences directory with trailing '/'.
 	 */
 	public static String getPrefDir() {
