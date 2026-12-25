@@ -28,6 +28,7 @@ import com.webcodepro.applecommander.util.filestreamer.FileStreamer;
 import com.webcodepro.applecommander.util.filestreamer.FileTuple;
 import com.webcodepro.applecommander.util.filestreamer.TypeOfFile;
 import io.github.applecommander.acx.base.ReadOnlyDiskContextCommandOptions;
+import org.applecommander.archive.binaryii.BinaryIIArchiveWriter;
 import org.applecommander.archive.shrinkit.ShrinkitArchiveWriter;
 import org.applecommander.archive.shrinkit.ShrinkitArchiveWriter.Compression;
 import org.applecommander.device.BlockDevice;
@@ -49,7 +50,7 @@ import java.util.logging.Logger;
 
 @Command(name = "archive", description = "Create a ShrinkIt (NuFX) archive: "
             + "files from a disk image (.shk, or .bxy wrapped in Binary II), "
-            + "or the whole disk image (.sdk).")
+            + "or the whole disk image (.sdk); or a plain Binary II file (.bny).")
 public class ArchiveCommand extends ReadOnlyDiskContextCommandOptions {
     private static final Logger LOG = Logger.getLogger(ArchiveCommand.class.getName());
 
@@ -79,6 +80,9 @@ public class ArchiveCommand extends ReadOnlyDiskContextCommandOptions {
         private boolean bxy;
         @Option(names = { "--sdk" }, description = "Archive the whole disk image (NuFX disk archive).")
         private boolean sdk;
+        @Option(names = { "--bny" }, description = "Archive files in a plain Binary II file (uncompressed; "
+                + "files with a resource fork are skipped).")
+        private boolean bny;
     }
 
     @Override
@@ -88,6 +92,10 @@ public class ArchiveCommand extends ReadOnlyDiskContextCommandOptions {
                     String.format("File '%s' exists and overwriting not enabled.", outputFile));
         }
         String lowerName = outputFile.getName().toLowerCase(Locale.ROOT);
+        boolean noTypeGiven = !archiveType.shk && !archiveType.bxy && !archiveType.sdk && !archiveType.bny;
+        if (archiveType.bny || (noTypeGiven && lowerName.endsWith(".bny"))) {
+            return writeBinaryII();
+        }
         boolean sdk = archiveType.sdk || (!archiveType.shk && !archiveType.bxy && lowerName.endsWith(".sdk"));
         boolean bxy = archiveType.bxy || (!archiveType.shk && !archiveType.sdk && lowerName.endsWith(".bxy"));
 
@@ -108,6 +116,37 @@ public class ArchiveCommand extends ReadOnlyDiskContextCommandOptions {
         LOG.info(() -> String.format("Wrote %d record(s), %,d bytes, to '%s'",
                 writer.getRecordCount(), archive.length, outputFile));
         return 0;
+    }
+
+    private int writeBinaryII() throws IOException {
+        BinaryIIArchiveWriter writer = new BinaryIIArchiveWriter();
+        int[] skipped = { 0 };
+        FileStreamer.forDisks(selectedDisks())
+                .includeTypeOfFile(TypeOfFile.FILE)
+                .matchGlobs(globs)
+                .stream()
+                .forEach(tuple -> {
+                    var entry = new DiskFileStoreAdapter.DiskFileEntryAdapter(null, null, tuple.fileEntry);
+                    try {
+                        writer.addFile(ShrinkitArchiveWriter.fromFileEntry(entry, tuple.fullPath()));
+                    } catch (IllegalArgumentException ex) {
+                        skipped[0]++;
+                        System.err.println("Skipped " + tuple.fullPath() + ": " + ex.getMessage());
+                    }
+                });
+        if (writer.getEntryCount() == 0) {
+            throw new ParameterException(spec.commandLine(), "No files matched; nothing archived.");
+        }
+        byte[] archive;
+        try {
+            archive = writer.toBinaryII();
+        } catch (IllegalStateException ex) {
+            throw new ParameterException(spec.commandLine(), ex.getMessage());
+        }
+        Files.write(outputFile.toPath(), archive);
+        LOG.info(() -> String.format("Wrote %d entries, %,d bytes, to '%s'",
+                writer.getEntryCount(), archive.length, outputFile));
+        return skipped[0] == 0 ? 0 : 1;
     }
 
     private void addFiles(ShrinkitArchiveWriter writer) {

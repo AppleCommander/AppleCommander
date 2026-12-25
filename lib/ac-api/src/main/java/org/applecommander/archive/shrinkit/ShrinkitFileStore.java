@@ -96,6 +96,7 @@ public class ShrinkitFileStore extends ChangeRegistry<FileStore.FileStoreChangeE
             .left("Kind").string(ShrinkitFileEntry::getStorageTypeText).done()
             .center("Type").string(ShrinkitFileEntry::getFileTypeText).done()
             .right("Aux. Type").integer(ShrinkitFileEntry::getExtraType, "$%04X").done()
+            .center("Mac Type").string(ShrinkitFileEntry::getMacTypeCreatorText).mode(DisplayMode.DETAIL).done()
             .center("Archived").dateAndTime(ShrinkitFileEntry::getArchiveWhen).done()
             .center("Created").dateAndTime(ShrinkitFileEntry::getCreateWhen).mode(DisplayMode.DETAIL).done()
             .center("Modified").dateAndTime(ShrinkitFileEntry::getModWhen).mode(DisplayMode.DETAIL).done()

@@ -124,6 +124,31 @@ public class ArchiveCommandTest {
         assertEquals(List.of("GAME/PLAY"), read(top).stream().map(HeaderBlock::getFilename).toList());
     }
 
+    /// A plain Binary II file: folders first, then files; the extended file is skipped (exit 1).
+    @Test
+    public void bnyWritesPlainBinaryII() throws Exception {
+        Path disk = prodosDisk("work.po", DiskConstants.APPLE_140KB_DISK);
+        Path bny = temp.resolve("work.bny");
+        assertEquals(1, acx("archive", "-d", disk.toString(), "-o", bny.toString()));
+        byte[] b2 = Files.readAllBytes(bny);
+        List<String> names = new java.util.ArrayList<>();
+        int offset = 0;
+        while (offset < b2.length) {
+            names.add(new String(b2, offset + 24, b2[offset + 23], StandardCharsets.US_ASCII));
+            int eof = (b2[offset + 20] & 0xff) | (b2[offset + 21] & 0xff) << 8 | (b2[offset + 22] & 0xff) << 16;
+            if (names.size() == 3) {
+                assertArrayEquals(pattern(9000, 1), java.util.Arrays.copyOfRange(b2, offset + 128, offset + 128 + eof));
+            }
+            if (b2[offset + 127] == 0) break;
+            offset += 128 + (eof + 127) / 128 * 128;
+        }
+        assertEquals(List.of("README", "GAME", "GAME/PLAY", "GAME/DATA", "GAME/DATA/LEVEL1"), names);
+
+        Path only = temp.resolve("game.bin");
+        assertEquals(0, acx("archive", "--bny", "-d", disk.toString(), "-o", only.toString(), "GAME/*"));
+        assertEquals(128 + 128 + 9088, Files.size(only));     // GAME, then GAME/PLAY
+    }
+
     @Test
     public void bxyNameWrapsInBinaryII() throws Exception {
         Path disk = prodosDisk("work.po", DiskConstants.APPLE_140KB_DISK);
