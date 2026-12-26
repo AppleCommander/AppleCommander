@@ -265,7 +265,12 @@ public class TrackSectorNibbleDevice implements TrackSectorDevice {
             DataBuffer dataField = DataBuffer.create(dataCodec.encodedSize() + 1);
             sectorOffset = locateField(diskMarker.dataProlog(), trackData, dataField, sectorOffset);
             if (sectorOffset != -1) {
-                data.put(offset, dataCodec.decode(dataField));
+                DataBuffer decoded = dataCodec.decode(dataField);
+                if (decoded == null) {
+                    throw new RuntimeException(String.format(
+                        "data field checksum error in T%02d,S%02d", track, sector));
+                }
+                data.put(offset, decoded);
                 return;
             }
         }

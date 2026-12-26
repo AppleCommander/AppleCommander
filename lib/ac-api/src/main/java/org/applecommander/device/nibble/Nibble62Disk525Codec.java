@@ -102,7 +102,7 @@ public class Nibble62Disk525Codec implements NibbleDiskCodec {
             }
         }
         checksum ^= readTranslateTable62[rawData.getUnsignedByte(RAW_BUFFER_SIZE)];
-        if (checksum != 0) return null;	// BAD DATA -- FIXME when logging is enabled
+        if (checksum != 0) return null;	// bad data: the caller reports the track and sector
         // Decode data field
         DataBuffer sectorData = DataBuffer.create(SECTOR_SIZE);
         final int[] reverseValues = { 0x0, 0x2, 0x1, 0x3 };
