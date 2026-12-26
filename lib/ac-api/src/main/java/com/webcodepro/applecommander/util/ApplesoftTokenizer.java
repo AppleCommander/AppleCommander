@@ -118,8 +118,10 @@ public class ApplesoftTokenizer {
 				return new ApplesoftToken(new String(new byte[] { byt }));
 			} else {
 				StringBuffer string = new StringBuffer();
+				boolean inQuotes = false;
 				while (true) {
 					char ch = (char)byt;
+					if (ch == '"') inQuotes = !inQuotes;
 					if (ch < 0x20) {
 						string.append("<CTRL-"); //$NON-NLS-1$
 						string.append((char)('@' + ch));
@@ -129,9 +131,11 @@ public class ApplesoftTokenizer {
 					}
                     if (offset >= fileData.length) break;   // likely due to bad data
 					byt = fileData[offset];
-					// FIXME: This is a hack to break on ":", ",", ";" but will fail on strings
+					// Break on ":", "," and ";" (they are tokens of their own), but not
+					// inside a quoted string, which runs to its closing quote or the end
+					// of the line.
 					if ((byt & 0x80) != 0 || byt == 0
-						|| byt == 0x3a || byt == 0x2c || byt == 0x3b) {
+						|| (!inQuotes && (byt == 0x3a || byt == 0x2c || byt == 0x3b))) {
 						break;
 					}
 					offset++;
