@@ -63,6 +63,7 @@ public class ApplesoftTokenizer {
 	private final byte[] fileData;
 	private int offset;
 	private int nextAddress = -1;
+	private int programEnd = -1;
 
 	/**
 	 * Constructor for ApplesoftTokenizer.
@@ -81,6 +82,14 @@ public class ApplesoftTokenizer {
 	/**
 	 * Indicates if there are more tokens in the Applesoft program.
 	 */
+	/**
+	 * The offset just past the program's end (its zero line link), once the tokens have been
+	 * read to there; -1 when no end link was found.
+	 */
+	public int getProgramEnd() {
+		return programEnd;
+	}
+
 	public boolean hasMoreTokens() {
 		return (offset < fileData.length);
 	}
@@ -96,6 +105,7 @@ public class ApplesoftTokenizer {
 				offset+= 2;
 				if (nextAddress == 0) {
 					// At end of file, ensure we don't try to continue processing...
+					programEnd = offset;
 					offset = fileData.length;
 					return null;
 				}

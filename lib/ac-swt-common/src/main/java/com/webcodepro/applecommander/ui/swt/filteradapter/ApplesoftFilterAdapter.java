@@ -19,6 +19,7 @@
  */
 package com.webcodepro.applecommander.ui.swt.filteradapter;
 
+import com.webcodepro.applecommander.storage.filters.ApplesoftFileFilter;
 import com.webcodepro.applecommander.ui.swt.FileViewerWindow;
 import com.webcodepro.applecommander.ui.swt.util.contentadapter.StyledTextAdapter;
 import com.webcodepro.applecommander.util.ApplesoftToken;
@@ -134,6 +135,13 @@ public class ApplesoftFilterAdapter extends FilterAdapter {
 				styleRange.foreground = tokenColor;
 				styledText.setStyleRange(styleRange);
 			}
+		}
+		// Machine code kept after the program is listed after it, as the exported listing shows it.
+		String code = ApplesoftFileFilter.codeAfterProgram(getFileEntry().getFileData(),
+				tokenizer.getProgramEnd(), getFileEntry().getAddress());
+		if (!code.isEmpty()) {
+			styledText.append("\n\n"); //$NON-NLS-1$
+			styledText.append(code);
 		}
 	}
 
