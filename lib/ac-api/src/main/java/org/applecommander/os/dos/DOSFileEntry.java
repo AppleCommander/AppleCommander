@@ -269,10 +269,20 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
     /// @see ContentType
     @Override
     public ContentType getContentType() {
+        final String name = getName();
+        final DataBuffer firstSector = readFirstDataSector();
         return switch (getFileType()) {
             case "A" -> ContentType.APPLESOFT;
             case "I" -> ContentType.INTEGER_BASIC;
-            case "B" -> ContentType.BINARY;
+            case "B" -> {
+                final int firstByte = firstSector.getUnsignedByte(4);
+                final int secondByte = firstSector.getUnsignedByte(5);
+                if (name.startsWith("S:") && (firstByte == 0xdd || secondByte == 0xdd)) {
+                    // RobotWar _mostly_ starts with "]" high byte, sometimes a space and then "]".
+                    yield ContentType.ROBOTWAR_SOURCE;
+                }
+                yield ContentType.BINARY;
+            }
             case "T" -> ContentType.HIGH_ASCII;
             default -> ContentType.UNKNOWN;
         };

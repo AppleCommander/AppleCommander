@@ -76,7 +76,9 @@ public enum ContentType {
     /// NakedOS symbol table (DF03/DF04 FSYMTBL1/FSYMTBL2).
     NAKEDOS_SYMBOL_TABLE(Subtype.DATABASE),
     /// Integer BASIC tokenized program.
-    INTEGER_BASIC(Subtype.BASIC);
+    INTEGER_BASIC(Subtype.BASIC),
+    /// RobotWar source code. No CR's, just "]" at beginning of line.
+    ROBOTWAR_SOURCE(Subtype.TEXT);
 
     public final Subtype subtype;
 
