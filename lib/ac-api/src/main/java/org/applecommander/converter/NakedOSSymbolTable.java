@@ -26,13 +26,29 @@ import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
-/// Decode the NakedOS symbol table.
+/// Decode the NakedOS symbol table, and change it.
+///
+/// The table is two 4096-byte files, FSYMTBL1 (DF03) and FSYMTBL2 (DF04), holding 819
+/// five-byte slots each; slot n is at offset 5n in both and stands for address $D000+5n.
+/// FSYMTBL1 holds the value (little-endian), the link to the next slot whose value has the
+/// same hash (as its $Dxxx address, 0 at the end), and the top byte of the 48-bit name;
+/// FSYMTBL2 holds the name's low 40 bits. A slot whose value is 0 is free. The hash is the
+/// value's two bytes exclusive-ored, low 7 bits. Super-Mon's own disk fills slots from 0
+/// with one chain per hash, each new symbol linked from the end of its chain; changes here
+/// keep that shape.
 ///
 /// See:
 /// * [Symbol table encoding](https://github.com/zellyn/diskii/blob/master/supermon/supermon.go)
 public class NakedOSSymbolTable implements DatabaseConverter {
+    /// The number of five-byte slots in each 4096-byte file.
+    public static final int SLOTS = 819;
+    /// The shortest and longest names the table holds.
+    public static final int MIN_NAME_LENGTH = 3;
+    public static final int MAX_NAME_LENGTH = 9;
+
     private final DataBuffer symtbl1;
     private final DataBuffer symtbl2;
     private final List<Entry> entries = new ArrayList<>();
@@ -81,6 +97,7 @@ public class NakedOSSymbolTable implements DatabaseConverter {
     }
 
     private void readEntries() {
+        entries.clear();
         symtbl1.position(0);
         symtbl2.position(0);
         while (symtbl1.position() + 5 < 0x1000) {
@@ -95,6 +112,142 @@ public class NakedOSSymbolTable implements DatabaseConverter {
 
     public Optional<Entry> findEntry(int value) {
         return entries.stream().filter(e -> e.getValue() == value).findFirst();
+    }
+
+    /// The first symbol with this name (case ignored), if there is one.
+    public Optional<Entry> findEntry(String symbol) {
+        return entries.stream().filter(e -> e.getSymbol().equalsIgnoreCase(symbol)).findFirst();
+    }
+
+    /// The hash that chains symbols together: the value's two bytes exclusive-ored, low 7 bits.
+    public static int hash(int value) {
+        return ((value & 0xff) ^ (value >> 8)) & 0x7f;
+    }
+
+    /// Encode a name as the table stores it: from the first character at the low end, a letter
+    /// in 5 bits (A=1 to Z=26) and a digit in 6 (0-4 as 27-31, 5-9 as 59-63), at most 48 bits.
+    /// Names are 3 to 9 letters and digits; lower case is taken as upper case.
+    public static long encode(String symbol) {
+        String name = symbol == null ? "" : symbol.toUpperCase(Locale.ROOT);
+        if (name.length() < MIN_NAME_LENGTH || name.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException(String.format(
+                "A Super-Mon symbol is %d to %d letters and digits: %s", MIN_NAME_LENGTH, MAX_NAME_LENGTH, symbol));
+        }
+        long encoding = 0;
+        int bits = 0;
+        for (char ch : name.toCharArray()) {
+            if (ch >= 'A' && ch <= 'Z') {
+                encoding |= (long) (ch - '@') << bits;
+                bits += 5;
+            }
+            else if (ch >= '0' && ch <= '4') {
+                encoding |= (long) (0x1b + ch - '0') << bits;
+                bits += 6;
+            }
+            else if (ch >= '5' && ch <= '9') {
+                encoding |= (long) (0x3b + ch - '5') << bits;
+                bits += 6;
+            }
+            else {
+                throw new IllegalArgumentException(
+                    "A Super-Mon symbol has only letters A to Z and digits: " + symbol);
+            }
+        }
+        if (bits > 48) {
+            throw new IllegalArgumentException("Too many digits to fit a Super-Mon symbol: " + symbol);
+        }
+        return encoding;
+    }
+
+    /// Remove every symbol with this value, keeping the chains linked. Returns how many.
+    public int remove(int value) {
+        int removed = 0;
+        for (int slot = 0; slot < SLOTS; slot++) {
+            int offset = slot * 5;
+            if (value == 0 || symtbl1.getUnsignedShort(offset) != value) continue;
+            int link = symtbl1.getUnsignedShort(offset + 2);
+            int address = 0xd000 + offset;
+            for (int other = 0; other < SLOTS; other++) {
+                if (other != slot && symtbl1.getUnsignedShort(other * 5) != 0
+                        && symtbl1.getUnsignedShort(other * 5 + 2) == address) {
+                    symtbl1.putUnsignedShort(other * 5 + 2, link);
+                }
+            }
+            symtbl1.putBytes(offset, 0, 0, 0, 0, 0);
+            symtbl2.putBytes(offset, 0, 0, 0, 0, 0);
+            removed++;
+        }
+        if (removed > 0) readEntries();
+        return removed;
+    }
+
+    /// Add a symbol in the first free slot, linked from the end of its hash chain. The name is
+    /// checked with [#encode]; a name another value already has is refused.
+    public void add(int value, String symbol) {
+        long encoding = encode(symbol);
+        if (value == 0) {
+            throw new IllegalArgumentException("A Super-Mon symbol cannot have the value 0");
+        }
+        findEntry(symbol).ifPresent(e -> {
+            throw new IllegalArgumentException(String.format(
+                "%s is already the Super-Mon symbol for $%04X", e.getSymbol(), e.getValue()));
+        });
+        int free = -1;
+        int tail = -1;
+        for (int slot = 0; slot < SLOTS; slot++) {
+            int slotValue = symtbl1.getUnsignedShort(slot * 5);
+            if (slotValue == 0) {
+                if (free < 0) free = slot;
+            }
+            else if (tail < 0 && hash(slotValue) == hash(value) && symtbl1.getUnsignedShort(slot * 5 + 2) == 0) {
+                tail = slot;
+            }
+        }
+        if (free < 0) {
+            throw new IllegalStateException("The Super-Mon symbol table is full");
+        }
+        int offset = free * 5;
+        symtbl1.putUnsignedShort(offset, value);
+        symtbl1.putUnsignedShort(offset + 2, 0);
+        symtbl1.putByte(offset + 4, (int) (encoding >> 40) & 0xff);
+        for (int i = 0; i < 5; i++) {
+            symtbl2.putByte(offset + i, (int) (encoding >> (8 * i)) & 0xff);
+        }
+        if (tail >= 0) {
+            symtbl1.putUnsignedShort(tail * 5 + 2, 0xd000 + offset);
+        }
+        readEntries();
+    }
+
+    /// Give the first symbol with this value a new name, in its own slot (the value, and so
+    /// its chain, do not change), or add one if the value has none. Other symbols with the
+    /// same value are kept. A name another value already has is refused.
+    public void rename(int value, String symbol) {
+        long encoding = encode(symbol);
+        findEntry(symbol).filter(e -> e.getValue() != value).ifPresent(e -> {
+            throw new IllegalArgumentException(String.format(
+                "%s is already the Super-Mon symbol for $%04X", e.getSymbol(), e.getValue()));
+        });
+        Optional<Entry> current = findEntry(value);
+        if (current.isEmpty()) {
+            add(value, symbol);
+            return;
+        }
+        int offset = current.get().getAddress() - 0xd000;
+        symtbl1.putByte(offset + 4, (int) (encoding >> 40) & 0xff);
+        for (int i = 0; i < 5; i++) {
+            symtbl2.putByte(offset + i, (int) (encoding >> (8 * i)) & 0xff);
+        }
+        readEntries();
+    }
+
+    /// The two files' bytes as they are now: FSYMTBL1 (DF03).
+    public DataBuffer getSymtbl1() {
+        return symtbl1;
+    }
+    /// The two files' bytes as they are now: FSYMTBL2 (DF04).
+    public DataBuffer getSymtbl2() {
+        return symtbl2;
     }
 
     /// Express the symbol table as if it were a Database. Useful for viewers.

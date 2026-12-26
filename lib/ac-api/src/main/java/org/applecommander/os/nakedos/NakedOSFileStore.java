@@ -40,20 +40,61 @@ public class NakedOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEv
     private final TrackSectorDevice device;
     private final NakedOSDirectory rootDirectory;
     private final SectorBitmapUsage usage;
-    private final NakedOSSymbolTable symbolTable;
+    private NakedOSSymbolTable symbolTable;
     private DataBuffer catalog;
+
+    /// Open the NakedOS file store on a device already known to hold a NakedOS disk (the
+    /// older `NakedosFormatDisk` uses this to rename files).
+    public static NakedOSFileStore open(TrackSectorDevice device) {
+        return new NakedOSFileStore(device);
+    }
 
     NakedOSFileStore(TrackSectorDevice device) {
         this.device = device.request(SectorOrder.NIBBLE);
         this.rootDirectory = new NakedOSDirectory(this);
         this.usage = new SectorBitmapUsage(device.getGeometry(), this::getUsage);
-        // Figure out if we have a symbol table and set it up.
+        loadSymbolTable();
+    }
+
+    /// Figure out if we have a symbol table and set it up.
+    private void loadSymbolTable() {
         this.symbolTable = this.rootDirectory.getTypedFiles(NakedOSFileEntry.class)
             .stream()
             .filter(f -> f.getFileNumber() == 3)
             .findFirst()
-            .map(NakedOSSymbolTable::new)
+            .map(f -> {
+                try {
+                    return new NakedOSSymbolTable(f);
+                } catch (RuntimeException e) {
+                    return null;    // not a usable symbol table: files are DFxx
+                }
+            })
             .orElse(null);
+    }
+
+    /// Name file `fileNumber` in Super-Mon's symbol table (its symbol's value is $DFxx; the
+    /// first such symbol is renamed, other aliases are kept), or with `null` remove every
+    /// symbol for it so it lists as DFxx. Both table files are written back in place.
+    void setFileSymbol(int fileNumber, String symbol) {
+        if (symbolTable == null) {
+            throw new UnsupportedOperationException(
+                "This disk has no Super-Mon symbol table (DF03 and DF04), so its files can only be DFxx");
+        }
+        int value = 0xdf00 + fileNumber;
+        // A refused name throws before anything is changed.
+        if (symbol == null) {
+            symbolTable.remove(value);
+        }
+        else {
+            symbolTable.rename(value, symbol);
+        }
+        DataBuffer symtbl1 = DataBuffer.wrap(symbolTable.getSymtbl1().asBytes());
+        DataBuffer symtbl2 = DataBuffer.wrap(symbolTable.getSymtbl2().asBytes());
+        for (NakedOSFileEntry file : rootDirectory.getTypedFiles(NakedOSFileEntry.class)) {
+            if (file.getFileNumber() == 3) file.setDataFork(symtbl1);
+            if (file.getFileNumber() == 4) file.setDataFork(symtbl2);
+        }
+        loadSymbolTable();
     }
 
     public DataBuffer readCatalog() {

@@ -19,6 +19,7 @@
  */
 package org.applecommander.os.nakedos;
 
+import org.applecommander.converter.NakedOSSymbolTable;
 import org.applecommander.exception.DirectoryFullException;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
@@ -30,6 +31,7 @@ import org.applecommander.util.DataBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public class NakedOSDirectory implements WritableDirectory, NakedOSConstants {
@@ -77,9 +79,11 @@ public class NakedOSDirectory implements WritableDirectory, NakedOSConstants {
     @Override
     public NakedOSFileEntry createFile(String fileName) {
         int fileNumber = 0x20;  // Completely arbitrary. But we know DF01-DF10 seem to be "reserved".
-        if (fileName.startsWith("DF") && fileName.length() == 4
-                && Character.isDigit(fileName.charAt(2)) && Character.isDigit(fileName.charAt(3))) {
-            fileNumber = Integer.parseInt(fileName.substring(2), 16);
+        Optional<Integer> named = NakedOSFileEntry.fileNumberOf(fileName);
+        Optional<NakedOSSymbolTable> symbols = fileStore.get(NakedOSSymbolTable.class);
+        boolean keepName = named.isEmpty() && symbols.isPresent() && isSymbol(fileName);
+        if (named.isPresent()) {
+            fileNumber = named.get();
         }
         else {
             Set<Integer> fileNumbers = new HashSet<>();
@@ -88,17 +92,54 @@ public class NakedOSDirectory implements WritableDirectory, NakedOSConstants {
             while (catalog.hasRemaining()) {
                 fileNumbers.add(catalog.readUnsignedByte());
             }
-            while (fileNumbers.contains(fileNumber)) {
-                fileNumber++;
-                if (fileNumber >= 0xfe) {
-                    throw new DirectoryFullException();
-                }
+            // A name the symbol table already gives a free file number takes that number.
+            Optional<Integer> symbolNumber = keepName
+                    ? symbols.get().findEntry(fileName)
+                        .map(NakedOSSymbolTable.Entry::getValue)
+                        .filter(v -> v > 0xdf00 && v < 0xdffe && !fileNumbers.contains(v - 0xdf00))
+                        .map(v -> v - 0xdf00)
+                    : Optional.empty();
+            if (symbolNumber.isPresent()) {
+                fileNumber = symbolNumber.get();
+            }
+            else if (keepName && symbols.get().findEntry(fileName).isPresent()) {
+                keepName = false;   // the name belongs to something else (COUT, or a file on disk)
+            }
+            if (symbolNumber.isEmpty()) {
+                fileNumber = freeNumber(fileNumber, fileNumbers, symbols.orElse(null));
             }
         }
         NakedOSFileEntry fileEntry = new NakedOSFileEntry(this, fileNumber);
-        fileEntry.setName(fileName);
+        // NakedOS lists a file under its symbol in Super-Mon's symbol table, or else as DFxx.
+        // A name the table can hold is written there; any other name is not kept (DFxx).
+        if (keepName) {
+            fileStore.setFileSymbol(fileNumber, fileName);
+        }
         fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_CREATED);
         return fileEntry;
+    }
+
+    /// The first file number from `start` that is not in use, preferring one with no symbol
+    /// (so a new file is not listed under an old name); a symbol's number when none is left.
+    private static int freeNumber(int start, Set<Integer> inUse, NakedOSSymbolTable symbols) {
+        for (int pass = (symbols == null ? 1 : 0); pass < 2; pass++) {
+            for (int n = start; n < 0xfe; n++) {
+                if (!inUse.contains(n) && (pass == 1 || symbols.findEntry(0xdf00 + n).isEmpty())) {
+                    return n;
+                }
+            }
+        }
+        throw new DirectoryFullException();
+    }
+
+    /// Whether Super-Mon's symbol table can hold this name (3 to 9 letters and digits).
+    static boolean isSymbol(String name) {
+        try {
+            NakedOSSymbolTable.encode(name);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /// Create a file given the supplied ProDOS attributes. This is expected to handle

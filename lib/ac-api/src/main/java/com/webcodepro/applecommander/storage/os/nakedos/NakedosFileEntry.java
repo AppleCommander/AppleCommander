@@ -23,6 +23,9 @@ import com.webcodepro.applecommander.storage.*;
 import com.webcodepro.applecommander.storage.filters.BinaryFileFilter;
 import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.TextBundle;
+import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.os.nakedos.NakedOSFileEntry;
+import org.applecommander.os.nakedos.NakedOSFileStore;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -77,10 +80,35 @@ public class NakedosFileEntry implements FileEntry {
 	}
 
 	/**
-	 * Set the name of this file.
+	 * Name this file in Super-Mon's symbol table, through the newer NakedOS file store
+	 * (which writes FSYMTBL1 and FSYMTBL2). The file keeps its number as its name here,
+	 * so scripts that find it by number still do; the newer file store and Super-Mon
+	 * list it by the symbol. Giving its own number (01, or DF01) does nothing.
 	 */
 	public void setFilename(String filename) {
-		/* Not sure that there's a useful analogy for NakedOS... */
+		if (filename == null || filename.trim().equalsIgnoreCase(getFilename())) {
+			return;
+		}
+		TrackSectorDevice device = disk.get(TrackSectorDevice.class).orElseThrow();
+		NakedOSFileStore fileStore = NakedOSFileStore.open(device);
+		NakedOSFileEntry entry = fileStore.getRootDirectory().getTypedFiles(NakedOSFileEntry.class).stream()
+				.filter(f -> f.getFileNumber() == fileNumber)
+				.findFirst()
+				.orElseThrow(() -> new IllegalStateException("File " + getFilename() + " is not in the catalog"));
+		entry.setName(filename.trim());
+	}
+
+	/**
+	 * The name Super-Mon's symbol table gives this file, or DFxx when it has none.
+	 */
+	public String getSymbolName() {
+		return disk.get(TrackSectorDevice.class)
+				.map(NakedOSFileStore::open)
+				.flatMap(fs -> fs.getRootDirectory().getTypedFiles(NakedOSFileEntry.class).stream()
+						.filter(f -> f.getFileNumber() == fileNumber)
+						.findFirst())
+				.map(NakedOSFileEntry::getName)
+				.orElse(String.format("DF%02X", fileNumber));
 	}
 
 	/**
@@ -169,6 +197,7 @@ public class NakedosFileEntry implements FileEntry {
 				numberFormat.setMinimumIntegerDigits(3);
 				list.add(numberFormat.format(getSize()/256));
 				list.add(isDeleted() ? textBundle.get("Deleted") : "");  //$NON-NLS-1$//$NON-NLS-2$
+				list.add(getSymbolName());
 				break;
 			default:	// FILE_DISPLAY_STANDARD
 				list.add(getFilename());
