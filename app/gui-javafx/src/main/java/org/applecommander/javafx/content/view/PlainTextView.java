@@ -58,8 +58,11 @@ public abstract class PlainTextView implements FileContentView {
 
     /// Replace the entirety of the viewer with this text.
     public void setText(String text) {
+        int before = this.codeArea.getCaretPosition();
         this.codeArea.clear();
         this.codeArea.appendText(text);
+        this.codeArea.moveTo(before);
+        this.codeArea.requestFollowCaret();
     }
 
     /// Enable text wrapping.
