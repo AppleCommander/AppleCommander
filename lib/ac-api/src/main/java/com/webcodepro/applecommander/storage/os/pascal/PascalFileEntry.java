@@ -427,8 +427,16 @@ public class PascalFileEntry implements FileEntry {
 			data = filterText(data);
 			data = convertTextToBlocks(data);
 		}
+		setRawFileData(data);
+	}
 
-		// Write file data
+	/**
+	 * Write the bytes into the file's blocks as they are, without the text
+	 * conversion; moves the file to the end of the used area when it no longer
+	 * fits where it is.
+	 * @see PascalFormatDisk#setFileData(FileEntry, byte[])
+	 */
+	public void setRawFileData(byte[] data) throws DiskFullException {
 		int first = getFirstBlock();
 		int last = getLastBlock();
 		int requiredBlocks = (data.length + 511) / 512;

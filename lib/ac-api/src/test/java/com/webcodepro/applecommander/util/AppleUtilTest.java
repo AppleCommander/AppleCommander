@@ -155,4 +155,15 @@ public class AppleUtilTest {
 		assertEquals(0x0000, AppleUtil.getWordValue(data, 3));
 		assertEquals(0x0000, AppleUtil.getWordValue(data, 4));
 	}
+
+    @Test
+    public void testPascalDateEveryMonth() {
+        // A Pascal date stores the month in bits 0-3 (1-12); every month must read back as itself.
+        for (int month = java.util.Calendar.JANUARY; month <= java.util.Calendar.DECEMBER; month++) {
+            java.util.Date date = new java.util.GregorianCalendar(1986, month, 14).getTime();
+            byte[] buffer = new byte[2];
+            AppleUtil.setPascalDate(buffer, 0, date);
+            assertEquals(date, AppleUtil.getPascalDate(buffer, 0), "month " + (month + 1));
+        }
+    }
 }

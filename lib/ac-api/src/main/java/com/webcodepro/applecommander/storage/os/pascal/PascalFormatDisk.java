@@ -673,8 +673,11 @@ public class PascalFormatDisk extends FormattedDisk {
 	 * of the data (such as prepending the data with a length and/or an address).
 	 * Typically, the FileEntry.setFileData method should be used. 
 	 */
-	public void setFileData(FileEntry fileEntry, byte[] fileData) {
-		// TODO implement setFileData
+	public void setFileData(FileEntry fileEntry, byte[] fileData) throws DiskFullException {
+		if (!(fileEntry instanceof PascalFileEntry pascalEntry)) {
+			throw new IllegalArgumentException("Expected a Pascal file entry");
+		}
+		pascalEntry.setRawFileData(fileData);
 	}
 
 	/**
