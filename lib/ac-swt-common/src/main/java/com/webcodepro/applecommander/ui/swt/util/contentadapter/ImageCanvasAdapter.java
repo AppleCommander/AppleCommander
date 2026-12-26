@@ -21,10 +21,15 @@ package com.webcodepro.applecommander.ui.swt.util.contentadapter;
 
 import com.webcodepro.applecommander.ui.swt.util.ImageCanvas;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.ImageTransfer;
+import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.ImageData;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.printing.Printer;
+import org.eclipse.swt.widgets.Display;
 
 /**
  * Content-specific adapter for an ImageCanvas.
@@ -70,11 +75,21 @@ public class ImageCanvasAdapter implements ContentTypeAdapter {
 	}
 	
 	public void copy() {
-		// TODO: Can SWT copy an image to the clipboard?
-		//	Clipboard clipboard = new Clipboard(shell.getDisplay());
-		//	String[] typeNames = clipboard.getAvailableTypeNames();
-		// look at the typeNames - nothing that looks like an image?!
-		//	clipboard.dispose();
+		copyToClipboard(imageCanvas.getDisplay(), imageCanvas.getImage().getImageData());
+	}
+
+	/**
+	 * Put a picture on the system clipboard as an image, which other programs
+	 * can paste.
+	 */
+	public static void copyToClipboard(Display display, ImageData imageData) {
+		Clipboard clipboard = new Clipboard(display);
+		try {
+			clipboard.setContents(new Object[] { imageData },
+				new Transfer[] { ImageTransfer.getInstance() });
+		} finally {
+			clipboard.dispose();
+		}
 	}
 	
 	protected ImageCanvas getImageCanvas() {

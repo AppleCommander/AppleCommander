@@ -25,6 +25,7 @@ import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
 import com.webcodepro.applecommander.ui.swt.util.ImageCanvas;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
+import com.webcodepro.applecommander.ui.swt.util.ShortcutKeys;
 import com.webcodepro.applecommander.ui.swt.wizard.comparedisks.CompareDisksWizard;
 import com.webcodepro.applecommander.ui.swt.wizard.diskimage.DiskImageWizard;
 import com.webcodepro.applecommander.util.Host;
@@ -348,18 +349,18 @@ public class SwtAppleCommander implements Listener {
 	}
 
 	public void handleEvent(Event event) {
-		if (event.type == SWT.KeyUp && (event.stateMask & SWT.CTRL) != 0) {
-			switch (event.character) {
-				case 0x01:		// CTRL+A
+		if (event.type == SWT.KeyUp) {
+			switch (ShortcutKeys.shortcutLetter(event.stateMask, event.keyCode)) {
+				case 'A':		// Ctrl+A (Command+A on macOS)
 					showAboutAppleCommander();
 					break;
-				case 0x03:		// CTRL+C
+				case 'C':		// Ctrl+C
 					createDiskImage();
 					break;
-				case 0x0f:		// CTRL+O
+				case 'O':		// Ctrl+O
 					openFile();
 					break;
-				case 0x05:		// CTRL+E
+				case 'E':		// Ctrl+E
 					compareDiskImages();
 					break;
 			}

@@ -36,12 +36,12 @@ import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
 import com.webcodepro.applecommander.ui.swt.util.DropDownSelectionListener;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
+import com.webcodepro.applecommander.ui.swt.util.ShortcutKeys;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.ui.swt.wizard.exportfile.ExportWizard;
 import com.webcodepro.applecommander.ui.swt.wizard.importfile.ImportWizard;
 import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.Host;
-import com.webcodepro.applecommander.util.StreamUtil;
 import com.webcodepro.applecommander.util.TextBundle;
 import org.applecommander.applesingle.AppleSingle;
 import org.applecommander.device.*;
@@ -67,6 +67,8 @@ import org.eclipse.swt.widgets.*;
 import java.io.*;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -82,12 +84,6 @@ import java.util.function.Consumer;
  * @author Lisias Toledo
  */
 public class DiskExplorerTab {
-	private static final char CTRL_D = 'D' - '@';
-	private static final char CTRL_E = 'E' - '@';
-	private static final char CTRL_I = 'I' - '@';
-	private static final char CTRL_P = 'P' - '@';
-	private static final char CTRL_S = 'S' - '@';
-	private static final char CTRL_V = 'V' - '@';
 
 	// These are given to us from DiskWindow	
 	private final Shell shell;
@@ -363,7 +359,7 @@ public class DiskExplorerTab {
 		
 		MenuItem item = new MenuItem(menu, SWT.CASCADE);
 		item.setText(textBundle.get("ViewWizardMenuItem")); //$NON-NLS-1$
-		item.setAccelerator(SWT.CTRL+'V');
+		item.setAccelerator(SWT.MOD1+'V');
 		item.setImage(imageManager.get(ImageManager.ICON_VIEW_FILE));
 		item.addSelectionListener(new SelectionAdapter() {
 			public void widgetSelected(SelectionEvent event) {
@@ -383,7 +379,7 @@ public class DiskExplorerTab {
 	
 		item = new MenuItem(menu, SWT.CASCADE);
 		item.setText(textBundle.get("ExportWizardMenuItem")); //$NON-NLS-1$
-		item.setAccelerator(SWT.CTRL+'E');
+		item.setAccelerator(SWT.MOD1+'E');
 		item.setImage(imageManager.get(ImageManager.ICON_EXPORT_FILE));
 		item.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -400,7 +396,7 @@ public class DiskExplorerTab {
 	
 		item = new MenuItem(menu, SWT.CASCADE);
 		item.setText(textBundle.get("DeleteMenuItem")); //$NON-NLS-1$
-		item.setAccelerator(SWT.CTRL+'D');
+		item.setAccelerator(SWT.MOD1+'D');
 		item.setImage(imageManager.get(ImageManager.ICON_DELETE_FILE));
 		item.addSelectionListener(new SelectionAdapter() {
 			public void widgetSelected(SelectionEvent event) {
@@ -995,9 +991,9 @@ public class DiskExplorerTab {
 					} else {
 						data = fileEntry.getFormattedDisk().getFileData(fileEntry);
 					}
-					OutputStream outputStream = new FileOutputStream(file);
-					outputStream.write(data);
-					outputStream.close();
+					try (OutputStream outputStream = new FileOutputStream(file)) {
+						outputStream.write(data);
+					}
 				} catch (Exception ex) {
 					String errorMessage = ex.getMessage();
 					if (errorMessage == null) {
@@ -1095,10 +1091,7 @@ public class DiskExplorerTab {
 					if (spec.hasFileData()) {
 						fileData = spec.getFileData();
 					} else {
-						ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-						InputStream input =  new FileInputStream(spec.getSourceFilename());
-						StreamUtil.copy(input, buffer);
-						fileData = buffer.toByteArray();
+						fileData = Files.readAllBytes(Path.of(spec.getSourceFilename()));
 					}
 					FileEntry fileEntry = directory.createFile();
 					fileEntry.setFilename(spec.getTargetFilename());
@@ -1506,7 +1499,7 @@ public class DiskExplorerTab {
 			public void handleEvent(Event event) {
 				if (event.type == SWT.KeyUp) {
 					TreeItem[] treeItem = null;
-					if ((event.stateMask & SWT.CTRL) != 0) {
+					if (ShortcutKeys.isShortcutHeld(event.stateMask)) {
 						switch (event.character) {
 							case '-':
 								treeItem = getDirectoryTree().getSelection();
@@ -1612,18 +1605,18 @@ public class DiskExplorerTab {
 		return new Listener() {
 			public void handleEvent(Event event) {
 				FileEntry fileEntry = getSelectedFileEntry();
-				if (fileEntry != null && event.type == SWT.KeyUp && (event.stateMask & SWT.CTRL) != 0) {
+				if (fileEntry != null && event.type == SWT.KeyUp) {
 					try { 
-						switch (event.character) {
-							case CTRL_D:	// Delete file
+						switch (ShortcutKeys.shortcutLetter(event.stateMask, event.keyCode)) {
+							case 'D':	// Delete file
 								if (getDeleteToolItem().isEnabled()) {
 									deleteFile();
 								}
 								break;
-							case CTRL_E:	// Export Wizard
+							case 'E':	// Export Wizard
 								exportFileWizard();
 								break;
-							case CTRL_V:	// View file
+							case 'V':	// View file
 								viewFile(null);
 								break;
 						}
@@ -1645,23 +1638,24 @@ public class DiskExplorerTab {
 		return new Listener() {
 			public void handleEvent(Event event) {
 				if (event.type == SWT.KeyUp) {
-					if ((event.stateMask & SWT.CTRL) != 0) {	// CTRL key held
+					if (ShortcutKeys.isShortcutHeld(event.stateMask)) {	// Ctrl (Command on macOS) held
+						char letter = ShortcutKeys.shortcutLetter(event.stateMask, event.keyCode);
 						if ((event.stateMask & SWT.SHIFT) != 0) {	// SHIFT key held
-							switch (event.character) {
-								case CTRL_S:	// Save As...
+							switch (letter) {
+								case 'S':	// Save As...
 									saveAs();
 									break;
 							}
 						} else {
 							try {
-								switch (event.character) {
-									case CTRL_I:	// Import Wizard
+								switch (letter) {
+									case 'I':	// Import Wizard
 										importFiles();
 										break;
-									case CTRL_P:	// Print...
+									case 'P':	// Print...
 										print();
 										break;
-									case CTRL_S:	// Save
+									case 'S':	// Save
 										if (getSaveToolItem().isEnabled()) {
 											save();
 										}
@@ -1671,7 +1665,7 @@ public class DiskExplorerTab {
 				            	DiskExplorerTab.this.diskWindow.handle(e);
 				            }
 						}
-					} else {	// No CTRL key
+					} else {	// No Ctrl (Command on macOS) key
 					    if ((event.stateMask & SWT.ALT) != SWT.ALT) {    // Ignore ALT key combinations like alt-F4!
 							try {
 								switch (event.keyCode) {

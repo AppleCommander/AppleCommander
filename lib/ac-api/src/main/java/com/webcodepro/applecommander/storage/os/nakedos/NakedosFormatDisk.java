@@ -297,6 +297,11 @@ public class NakedosFormatDisk extends FormattedDisk {
 	public String[] getBitmapLabels() {
 		return new String[] { textBundle.get("DosFormatDisk.Track"), textBundle.get("DosFormatDisk.Sector") }; //$NON-NLS-1$ //$NON-NLS-2$
 	}
+
+	@Override
+	public String[] getBitmapLabelsPlural() {
+		return new String[] { textBundle.get("DosFormatDisk.Tracks"), textBundle.get("DosFormatDisk.Sectors") }; //$NON-NLS-1$ //$NON-NLS-2$
+	}
 	
 	/**
 	 * Get NakedOS-specific disk information.

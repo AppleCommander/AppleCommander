@@ -22,8 +22,12 @@ package com.webcodepro.applecommander.ui;
 import com.webcodepro.applecommander.util.Host;
 import org.applecommander.util.BackupStrategy;
 
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.Properties;
 
 /**
@@ -48,9 +52,9 @@ public class UserPreferences {
 	private static UserPreferences instance;
 	private final Properties properties = new Properties();
 	/**
-	 * Hide constructor from other classes.
+	 * Hide constructor from other classes (package-private for tests).
 	 */
-	private UserPreferences() {
+	UserPreferences() {
 		// empty
 	}
 	/**
@@ -68,26 +72,42 @@ public class UserPreferences {
 	 */
 	private void load() {
 		try {
-			FileInputStream inputStream =
-				new FileInputStream(getPreferencesPath());
-			properties.load(inputStream);
-			inputStream.close();
-		} catch (Exception ignored) {
-			// Ignored
+			load(Path.of(getPreferencesPath()));
+		} catch (IOException | RuntimeException ex) {
+			System.err.println("Unable to read preferences from "
+				+ getPreferencesPath() + ": " + ex);
 		}
 	}
 	/**
-	 * Save the user preferences to disk.
+	 * Load the user preferences from the given file. A missing file is not
+	 * an error; it means there are no saved preferences yet.
+	 */
+	void load(Path path) throws IOException {
+		try (InputStream inputStream = Files.newInputStream(path)) {
+			properties.load(inputStream);
+		} catch (NoSuchFileException ignored) {
+			// No preferences saved yet
+		}
+	}
+	/**
+	 * Save the user preferences to disk. A failure is reported on standard
+	 * error rather than ignored.
 	 */
 	public void save() {
 		try {
-			FileOutputStream outputStream =
-				new FileOutputStream(getPreferencesPath());
+			save(Path.of(getPreferencesPath()));
+		} catch (IOException | RuntimeException ex) {
+			System.err.println("Unable to save preferences to "
+				+ getPreferencesPath() + ": " + ex);
+		}
+	}
+	/**
+	 * Save the user preferences to the given file.
+	 */
+	void save(Path path) throws IOException {
+		try (OutputStream outputStream = Files.newOutputStream(path)) {
 			properties.store(outputStream, UiBundle.getInstance().
 				get("UserPreferencesComment"));
-			outputStream.close();
-		} catch (Exception ignored) {
-			// Ignored
 		}
 	}
 

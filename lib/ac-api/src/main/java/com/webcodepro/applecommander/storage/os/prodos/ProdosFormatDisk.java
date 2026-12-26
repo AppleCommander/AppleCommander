@@ -415,6 +415,11 @@ public class ProdosFormatDisk extends FormattedDisk {
 	public String[] getBitmapLabels() {
 		return new String[] { textBundle.get("Block") }; //$NON-NLS-1$
 	}
+
+	@Override
+	public String[] getBitmapLabelsPlural() {
+		return new String[] { textBundle.get("Blocks") }; //$NON-NLS-1$
+	}
 	
 	/**
 	 * Get Pascal-specific disk information.

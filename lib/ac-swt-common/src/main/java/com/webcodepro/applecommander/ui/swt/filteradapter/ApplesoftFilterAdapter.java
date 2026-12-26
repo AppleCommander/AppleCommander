@@ -20,6 +20,7 @@
 package com.webcodepro.applecommander.ui.swt.filteradapter;
 
 import com.webcodepro.applecommander.ui.swt.FileViewerWindow;
+import com.webcodepro.applecommander.ui.swt.util.MonospaceFont;
 import com.webcodepro.applecommander.ui.swt.util.contentadapter.StyledTextAdapter;
 import com.webcodepro.applecommander.util.ApplesoftToken;
 import com.webcodepro.applecommander.util.ApplesoftTokenizer;
@@ -76,7 +77,7 @@ public class ApplesoftFilterAdapter extends FilterAdapter {
 	}
 
 	protected void createStyledText() {
-		courier = new Font(getComposite().getDisplay(), "Courier", fontSize, SWT.NORMAL); //$NON-NLS-1$
+		courier = MonospaceFont.create(getComposite().getDisplay(), fontSize);
 
 		if (Display.isSystemDarkTheme()) {
 			separatorColor = new Color(getComposite().getDisplay(), 255, 128, 128);
@@ -154,7 +155,7 @@ public class ApplesoftFilterAdapter extends FilterAdapter {
 
 	public void updateFontSize() {
 		Font oldFont = courier;
-		courier = new Font(getComposite().getDisplay(), "Courier", fontSize, SWT.NORMAL); //$NON-NLS-1$
+		courier = MonospaceFont.create(getComposite().getDisplay(), fontSize);
 		styledText.setFont(courier);
 		if (oldFont != null) {
 			oldFont.dispose();

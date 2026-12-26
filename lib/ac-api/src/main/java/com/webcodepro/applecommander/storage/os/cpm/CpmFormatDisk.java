@@ -219,6 +219,11 @@ public class CpmFormatDisk extends FormattedDisk {
 		return new String[] { textBundle.get("CpmFormatDisk.BitmapLabel") }; //$NON-NLS-1$
 	}
 
+	@Override
+	public String[] getBitmapLabelsPlural() {
+		return new String[] { textBundle.get("CpmFormatDisk.BitmapLabelPlural") }; //$NON-NLS-1$
+	}
+
 	/**
 	 * Indicates if this disk format supports "deleted" files.
 	 * @see com.webcodepro.applecommander.storage.FormattedDisk#supportsDeletedFiles()

@@ -20,6 +20,7 @@
 package com.webcodepro.applecommander.ui.swt.filteradapter;
 
 import com.webcodepro.applecommander.ui.swt.FileViewerWindow;
+import com.webcodepro.applecommander.ui.swt.util.MonospaceFont;
 import com.webcodepro.applecommander.ui.swt.util.contentadapter.StyledTextAdapter;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
@@ -66,7 +67,7 @@ public class TextFilterAdapter extends FilterAdapter {
 		if (courier != null) {
 			courier.dispose();
 		}
-		courier = new Font(getComposite().getDisplay(), "Courier", fontSize, SWT.NORMAL); //$NON-NLS-1$
+		courier = MonospaceFont.create(getComposite().getDisplay(), fontSize);
 
 		StyledText styledText = new StyledText(getComposite(), SWT.NONE);
 		styledText.setText(textContents);
