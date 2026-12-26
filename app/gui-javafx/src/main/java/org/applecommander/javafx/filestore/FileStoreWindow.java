@@ -270,6 +270,10 @@ public class FileStoreWindow {
         Objects.requireNonNull(contentWindow);
         childWindows.add(contentWindow);
     }
+    /// The open window that shows this file, if there is one.
+    public java.util.Optional<FileContentWindow> findChildWindow(org.applecommander.filestore.FileEntry fileEntry) {
+        return childWindows.stream().filter(window -> window.shows(fileEntry)).findFirst();
+    }
     public void removeChildWindow(FileContentWindow contentWindow) {
         Objects.requireNonNull(contentWindow);
         childWindows.remove(contentWindow);

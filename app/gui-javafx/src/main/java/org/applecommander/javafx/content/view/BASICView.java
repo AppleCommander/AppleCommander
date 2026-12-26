@@ -97,17 +97,34 @@ public class BASICView extends NavigableTextView {
             builder.addNavigableTarget(lineNumber, text);
             startOfLine = true;
         }
+        /// Bytes kept in a line after its end (between the end of the line and the next
+        /// line's address), which LIST does not show: listed in hexadecimal after the line.
         @Override
         public void rawBytes(byte[] data) {
-            builder.addText("*** HEX - TODO ***");
+            builder.addColoredText(TextKind.COMMENT, hiddenBytesText(data));
         }
+
+        /// The text for bytes hidden after a line: up to 16 bytes on the line itself, more
+        /// in rows of 16 below it, each row starting with its offset into the hidden bytes.
+        public static String hiddenBytesText(byte[] data) {
+            StringBuilder text = new StringBuilder();
+            text.append(String.format("  [%d hidden byte%s:", data.length, data.length == 1 ? "" : "s"));
+            for (int i = 0; i < data.length; i++) {
+                if (data.length > BYTES_PER_ROW && i % BYTES_PER_ROW == 0) {
+                    text.append(String.format("\n    +%04X:", i));
+                }
+                text.append(String.format(" %02X", Byte.toUnsignedInt(data[i])));
+            }
+            return text.append("]").toString();
+        }
+        private static final int BYTES_PER_ROW = 16;
         @Override
         public void token(String text) {
-            builder.addText(text);
+            builder.addColoredText(TextKind.KEYWORD, text);
         }
         @Override
         public void comment(String comment) {
-            builder.addText(comment);
+            builder.addColoredText(TextKind.COMMENT, comment);
         }
         @Override
         public void endOfLine() {
@@ -115,7 +132,7 @@ public class BASICView extends NavigableTextView {
         }
         @Override
         public void string(String string) {
-            builder.addText(string);
+            builder.addColoredText(TextKind.STRING, string);
         }
         @Override
         public void targetLine(String text) {
@@ -140,7 +157,7 @@ public class BASICView extends NavigableTextView {
                 startOfLine = true;
             }
             else {
-                builder.addText(syntax);
+                builder.addColoredText(TextKind.SEPARATOR, syntax);
             }
         }
     }

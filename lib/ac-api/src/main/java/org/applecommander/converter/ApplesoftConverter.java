@@ -75,7 +75,10 @@ public class ApplesoftConverter implements BASICConverter {
                     Token token = TOKENS[value];
                     if (value == 0) {
                         // End of line - did we have unexpected bytes? optionally display them!
-                        int difference = nextAddress - startAddress - program.position() - 1;
+                        // The line link is the next line's address, so the bytes from here up to
+                        // it are hidden (LIST does not show them); no more than the file holds.
+                        int difference = Math.min(nextAddress - startAddress - program.position(),
+                                program.remainingBytes());
                         if (difference > 0) {
                             byte[] data = new byte[difference];
                             program.read(data);

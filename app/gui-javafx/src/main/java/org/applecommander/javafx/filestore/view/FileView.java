@@ -216,6 +216,16 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
         });
     }
 
+    /// The text of a path-bar button: a ProDOS volume directory is named "/DISK.NAME/", so one
+    /// leading and one trailing "/" are dropped; a "/" inside a name (allowed on some formats)
+    /// is kept.
+    static String crumbText(String name) {
+        String text = name;
+        if (text.startsWith("/")) text = text.substring(1);
+        if (text.endsWith("/")) text = text.substring(0, text.length() - 1);
+        return text;
+    }
+
     private void populateBreadCrumbBar(FileStoreWindow fileStoreWindow) {
         breadcrumbBar.getChildren().clear();
         if (fileStoreWindow.fileStoreSelection().getSelectedItem() == null) {
@@ -228,8 +238,7 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
 
         for (int i = 0; i < directoryPath.size(); i++) {
             Directory dir = directoryPath.get(i);
-            // FIXME this is because ProdosFormatDisk uses "/DISK.NAME/"
-            Button crumb = new Button(dir.getName().replace("/", ""));
+            Button crumb = new Button(crumbText(dir.getName()));
             final int index = i;
             crumb.setOnAction(event -> {
                 List<Directory> newPath = new ArrayList<>(directoryPath.subList(0, index + 1));
@@ -513,6 +522,12 @@ public class FileView extends BorderPane implements ChangeListener<FileStoreChan
                 FileStoreWindow.openNewWindow(inspected.fileStores);
             }
             default -> {
+                // A file already open comes to the front instead of opening again.
+                Optional<FileContentWindow> open = fileStoreWindow.findChildWindow(selectedRow);
+                if (open.isPresent()) {
+                    open.get().focus();
+                    return;
+                }
                 FileContentWindow contentWindow = new FileContentWindow(fileStoreWindow, selectedRow);
                 this.fileStoreWindow.addChildWindow(contentWindow);
                 contentWindow.show();

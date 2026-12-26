@@ -80,6 +80,40 @@ public class ApplesoftConverterTest {
         assertEquals(expectedText, handler.toString());
     }
 
+    /// Bytes kept after a line's end, before the next line's address, are passed to
+    /// rawBytes (all of them, even one) and the listing goes on with the next line.
+    @Test
+    public void testHiddenBytesAfterALine() {
+        // 10 PRINT 1, three hidden bytes, 20 END.
+        assertEquals("10  PRINT 1[AA BB CC]\n20  END \n", listWithHiddenBytes(new byte[] {
+                0x0b, 0x08, 0x0a, 0x00, (byte) 0xba, 0x31, 0x00, (byte) 0xaa, (byte) 0xbb, (byte) 0xcc,
+                0x11, 0x08, 0x14, 0x00, (byte) 0x80, 0x00,
+                0x00, 0x00 }));
+        // The same with one hidden byte.
+        assertEquals("10  PRINT 1[EE]\n20  END \n", listWithHiddenBytes(new byte[] {
+                0x09, 0x08, 0x0a, 0x00, (byte) 0xba, 0x31, 0x00, (byte) 0xee,
+                0x0f, 0x08, 0x14, 0x00, (byte) 0x80, 0x00,
+                0x00, 0x00 }));
+        // A link past the end of the file passes only the bytes the file has.
+        assertEquals("10  PRINT 1[AA BB]\n", listWithHiddenBytes(new byte[] {
+                0x00, 0x09, 0x0a, 0x00, (byte) 0xba, 0x31, 0x00, (byte) 0xaa, (byte) 0xbb }));
+    }
+
+    private static String listWithHiddenBytes(byte[] program) {
+        BasicText handler = new BasicText() {
+            @Override
+            public void rawBytes(byte[] data) {
+                StringBuilder hex = new StringBuilder();
+                for (byte b : data) {
+                    hex.append(hex.isEmpty() ? "" : " ").append(String.format("%02X", Byte.toUnsignedInt(b)));
+                }
+                startOfLine("[" + hex + "]");
+            }
+        };
+        new ApplesoftConverter(DataBuffer.wrap(program), 0x801).generate(handler);
+        return handler.toString();
+    }
+
     public static class BasicText implements BASICConverter.EventHandler {
         private final StringBuilder program = new StringBuilder();
 

@@ -54,10 +54,13 @@ public class FileContentWindow {
 
     private final FileEntry fileEntry;
     private FileContentView currentView;
+    private final String key;
+    private String dataOnlyNote;
 
     public FileContentWindow(FileStoreWindow parent, FileEntry fileEntry) {
         this.parent = parent;
         this.fileEntry = fileEntry;
+        this.key = keyOf(fileEntry);
 
         this.toolBar = new ToolBar();
 
@@ -98,7 +101,48 @@ public class FileContentWindow {
         }
         // Make certain the first one is visible
         this.toggleGroup.selectToggle(this.toggleGroup.getToggles().getFirst());
+        // Shown only as data: say why, so it does not look like a viewer failed.
+        if (this.viewSelectionButtons.getChildren().size() == 1) {
+            this.dataOnlyNote = dataOnlyNote(fileEntry);
+        }
         updateStatusBar();
+    }
+
+    /// Why a file is shown only as data: no viewer knows its file type.
+    static String dataOnlyNote(FileEntry fileEntry) {
+        try {
+            int type = fileEntry.getProdosAttributes().fileType();
+            String name = com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk.getFiletype(type);
+            String shown = name == null || name.startsWith("$") ? String.format("$%02X", type) : String.format("%s ($%02X)", name, type);
+            return String.format("No viewer for file type %s; shown as data", shown);
+        } catch (RuntimeException e) {
+            return "No viewer for this file; shown as data";
+        }
+    }
+
+    /// The key that names this file within its disk window: the folders above it and its name.
+    public static String keyOf(FileEntry fileEntry) {
+        StringBuilder key = new StringBuilder(fileEntry.getName());
+        java.util.Optional<org.applecommander.filestore.Directory> directory = java.util.Optional.ofNullable(fileEntry.getParent());
+        int depth = 0;
+        while (directory.isPresent() && depth++ < 64) {
+            key.insert(0, directory.get().getName() + "/");
+            directory = directory.get().getParent();
+        }
+        return key.toString();
+    }
+
+    /// True when this window shows the same file of the same disk.
+    public boolean shows(FileEntry other) {
+        return other.getFileStore() == fileEntry.getFileStore() && keyOf(other).equals(key);
+    }
+
+    /// Bring the window to the front (and out of the task bar when minimized).
+    public void focus() {
+        if (stage == null) return;
+        stage.setIconified(false);
+        stage.toFront();
+        stage.requestFocus();
     }
 
     public FileEntry getFileEntry() {
@@ -201,6 +245,9 @@ public class FileContentWindow {
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("Font size: %1.0f pt", fontSizeProperty.getValue()));
 
+        if (dataOnlyNote != null) {
+            sb.append(" :: ").append(dataOnlyNote);
+        }
         String additionalText = currentView.getStatusText();
         if (additionalText != null && !additionalText.isEmpty()) {
             sb.append(" :: ");
