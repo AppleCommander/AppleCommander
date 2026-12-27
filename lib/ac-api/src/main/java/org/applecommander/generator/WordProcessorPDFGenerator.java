@@ -53,7 +53,6 @@ public class WordProcessorPDFGenerator implements EventHandler {
     public WordProcessorPDFGenerator(String title, int fontAdjustment) {
         this.fontAdjustment = fontAdjustment;
         document.addTitle(title);
-        document.open();
         currentParagraph = new Paragraph();
     }
 
@@ -77,6 +76,9 @@ public class WordProcessorPDFGenerator implements EventHandler {
     @Override
     public void text(String text) {
         if (currentSection == DocumentSection.BODY) {
+            if (!document.isOpen()) {
+                document.open();
+            }
             renderBody(text);
         }
         else {
