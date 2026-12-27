@@ -207,7 +207,9 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                 int track = data.getUnsignedByte(i);
                 if (track == 0) continue;
                 int sector = data.getUnsignedByte(i+1);
-                result.add(Coordinate.trackAndSector(track, sector));
+                if (device.getGeometry().isValid(track, sector)) {
+                    result.add(Coordinate.trackAndSector(track, sector));
+                }
                 return DOSLinkFollower.ContinuationFlag.FINISH;
             }
             return DOSLinkFollower.ContinuationFlag.CONTINUE;
@@ -277,9 +279,16 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
             case "B" -> {
                 final int firstByte = firstSector.getUnsignedByte(4);
                 final int secondByte = firstSector.getUnsignedByte(5);
+                final int thirdASCII = firstSector.getUnsignedByte(6) & 0x7f;
                 if (name.startsWith("S:") && (firstByte == 0xdd || secondByte == 0xdd)) {
                     // RobotWar _mostly_ starts with "]" high byte, sometimes a space and then "]".
                     yield ContentType.ROBOTWAR_SOURCE;
+                }
+                else if (name.endsWith(".MW") && firstByte == 0x8d && thirdASCII >= 0x20) {
+                    // MagicWindow "formatted" documents (type "B") have $8D at beginning and end of first 256 bytes
+                    // (not in first sector, unfortunately).  But, the 2nd byte seems to indicate header/footer and the
+                    // 3rd byte has the text of the header/footer.
+                    yield ContentType.MAGIC_WINDOW_FORMATTED_DOCUMENT;
                 }
                 yield ContentType.BINARY;
             }

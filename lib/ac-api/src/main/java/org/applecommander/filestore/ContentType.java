@@ -78,7 +78,9 @@ public enum ContentType {
     /// Integer BASIC tokenized program.
     INTEGER_BASIC(Subtype.BASIC),
     /// RobotWar source code. No CR's, just "]" at beginning of line.
-    ROBOTWAR_SOURCE(Subtype.TEXT);
+    ROBOTWAR_SOURCE(Subtype.TEXT),
+    /// MagicWindow "formatted" document (type "B" not "T").
+    MAGIC_WINDOW_FORMATTED_DOCUMENT(Subtype.WORD_PROCESSOR);
 
     public final Subtype subtype;
 

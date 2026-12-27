@@ -65,6 +65,7 @@ public class ConverterRepository {
             case TEACH_DOCUMENT -> Optional.of(new TeachConverter(fileEntry));
             case WORDPERFECT_DOCUMENT -> Optional.of(new WordPerfectConverter(fileEntry));
             case GUTENBERG_DOCUMENT -> Optional.of(new GutenbergConverter(fileEntry));
+            case MAGIC_WINDOW_FORMATTED_DOCUMENT -> Optional.of(new MagicWindowFormattedDocument(fileEntry));
             default -> Optional.empty();
         };
     }
