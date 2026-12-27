@@ -484,29 +484,34 @@ public class DosFormatDisk extends FormattedDisk {
 	 * Get the data associated with the specified FileEntry.
 	 */
 	public byte[] getFileData(FileEntry fileEntry) {
-		if ( !(fileEntry instanceof DosFileEntry)) {
+		if (!(fileEntry instanceof DosFileEntry dosEntry)) {
 			throw new IllegalArgumentException(textBundle.get("DosFormatDisk.InvalidFileEntryError")); //$NON-NLS-1$
 		}
-		DosFileEntry dosEntry = (DosFileEntry) fileEntry;
+		return readFileData(dosEntry, true);
+	}
+
+	/** Reads the listed sectors, preserving legacy padding on bounded raw reads. */
+	byte[] readFileData(DosFileEntry dosEntry, boolean preservePadding) {
 		if (dosEntry.isDeleted()) {
-			// track for T/S is whacked; we don't know if the old byte is valid or not, so not trying
 			return new byte[0];
 		}
-		// Size is calculated by sectors used - not actual size - as size varies
-		// on filetype, etc.
-		int sectorsRemaining = dosEntry.getSectorsUsed();
-		byte[] fileData = null;
-		if (sectorsRemaining > 0) {
-			fileData = new byte[(dosEntry.getSectorsUsed()-1) * SECTOR_SIZE];
-		} else {
-			fileData = new byte[0];
-			// don't need to load it - also bypass potential issues
-			return fileData;
+		int sectorsUsed = dosEntry.getSectorsUsed();
+		if (sectorsUsed <= 0) {
+			return new byte[0];
 		}
+		var geometry = device.getGeometry();
+		int sectorsOnDisk = geometry.tracksOnDisk() * geometry.sectorsPerTrack();
+		byte[] fileData = new byte[Math.min(sectorsUsed - 1, sectorsOnDisk) * SECTOR_SIZE];
+		Set<Integer> visitedLists = new HashSet<>();
+		int sectorsRemaining = sectorsUsed;
 		int track = dosEntry.getTrack();
 		int sector = dosEntry.getSector();
 		int offset = 0;
 		while (track != 0 && sectorsRemaining > 0) {
+			if (!isOnDisk(geometry, track, sector)
+					|| !visitedLists.add(track * geometry.sectorsPerTrack() + sector)) {
+				return Arrays.copyOf(fileData, offset);
+			}
 			byte[] trackSectorList = readSector(track, sector);
 			sectorsRemaining--;
 			track = AppleUtil.getUnsignedByte(trackSectorList[0x01]);
@@ -515,13 +520,26 @@ public class DosFormatDisk extends FormattedDisk {
 				int t = AppleUtil.getUnsignedByte(trackSectorList[i]);
 				if (t == 0) break;
 				int s = AppleUtil.getUnsignedByte(trackSectorList[i+1]);
-				byte[] sectorData = readSector(t,s);
+				if (!isOnDisk(geometry, t, s) || offset + SECTOR_SIZE > fileData.length) {
+					return Arrays.copyOf(fileData, offset);
+				}
+				byte[] sectorData = readSector(t, s);
 				System.arraycopy(sectorData, 0, fileData, offset, sectorData.length);
-				offset+= sectorData.length;
-				sectorsRemaining--;		// only count the number of sectors DOS says it's using?
+				offset += sectorData.length;
+				sectorsRemaining--;
 			}
 		}
-		return fileData;
+		// A normal list can end with catalog sectors left, for example at a hole
+		// in random-access text. Preserve the legacy raw size for that read.
+		if (preservePadding && sectorsUsed <= sectorsOnDisk) {
+			return fileData;
+		}
+		return offset == fileData.length ? fileData : Arrays.copyOf(fileData, offset);
+	}
+
+	private static boolean isOnDisk(TrackSectorDevice.Geometry geometry, int track, int sector) {
+		return track >= 0 && track < geometry.tracksOnDisk()
+				&& sector >= 0 && sector < geometry.sectorsPerTrack();
 	}
 
 	/**

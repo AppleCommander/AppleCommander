@@ -27,6 +27,7 @@ import org.applecommander.device.Coordinate;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -333,19 +334,23 @@ public class DosFileEntry implements FileEntry {
 		if (isDeleted()) {
 			return new byte[0];
 		}
-		byte[] rawdata = disk.getFileData(this);
-		byte[] filedata;
-		if (isBinaryFile() && rawdata.length >= 2) {
-			int length = AppleUtil.getWordValue(rawdata, 2);
-			filedata = new byte[length];
-			System.arraycopy(rawdata, 4, filedata, 0, length);
-		} else if ((isApplesoftBasicFile() || isIntegerBasicFile()) && rawdata.length >= 4) {
-			filedata = new byte[getSize()];
-			System.arraycopy(rawdata, 2, filedata, 0, filedata.length);
-		} else {
-			filedata = rawdata;
+		if (isBinaryFile()) {
+			return readPayload(4);
 		}
-		return filedata;
+		if (isApplesoftBasicFile() || isIntegerBasicFile()) {
+			return readPayload(2);
+		}
+		return disk.getFileData(this);
+	}
+
+	private byte[] readPayload(int headerSize) {
+		byte[] data = disk.readFileData(this, false);
+		if (data.length < headerSize) {
+			return new byte[0];
+		}
+		int declaredLength = AppleUtil.getWordValue(data, headerSize - 2);
+		int length = Math.min(declaredLength, data.length - headerSize);
+		return Arrays.copyOfRange(data, headerSize, headerSize + length);
 	}
 	
 	/**
@@ -403,7 +408,7 @@ public class DosFileEntry implements FileEntry {
 		} else if (isTextFile()) {
 			return new TextFileFilter();
 		} else if (isBinaryFile()) {
-			int size = getSize();
+			int size = getFileData().length;
 			// the minimum size is guessed a bit - I don't remember, but maybe there
 			// are 8 spare bytes at the end of the graphics screen
 			GraphicsFileFilter filter = new GraphicsFileFilter();
