@@ -173,6 +173,9 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                     return DOSLinkFollower.ContinuationFlag.FINISH;
                 }
                 int sector = data.getUnsignedByte(i+1);
+                if (sparseFile && track == 0 && sector == 0) {
+                    continue;
+                }
                 if (!device.getGeometry().isValid(track, sector)) {
                     // We found an invalid T/S, so we quit in an abundance of caution.
                     return DOSLinkFollower.ContinuationFlag.FINISH;
