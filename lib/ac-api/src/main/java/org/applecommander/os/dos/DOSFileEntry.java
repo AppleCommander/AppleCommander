@@ -287,6 +287,12 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                     // RobotWar _mostly_ starts with "]" high byte, sometimes a space and then "]".
                     yield ContentType.ROBOTWAR_SOURCE;
                 }
+                else if (name.endsWith(".S")) {
+                    yield ContentType.MERLIN_SOURCE;
+                }
+                else if (name.endsWith(".SHK") || name.endsWith(".SDK")) {
+                    yield ContentType.ARCHIVE_IMAGE;
+                }
                 else if (name.endsWith(".MW") && firstByte == 0x8d && thirdASCII >= 0x20) {
                     // MagicWindow "formatted" documents (type "B") have $8D at beginning and end of first 256 bytes
                     // (not in first sector, unfortunately).  But, the 2nd byte seems to indicate header/footer and the
@@ -295,7 +301,14 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
                 }
                 yield ContentType.BINARY;
             }
-            case "T" -> ContentType.HIGH_ASCII;
+            case "T" -> {
+                if (name.startsWith("T.")) {
+                    yield ContentType.MERLIN_SOURCE;
+                }
+                else {
+                    yield ContentType.HIGH_ASCII;
+                }
+            }
             default -> ContentType.UNKNOWN;
         };
     }

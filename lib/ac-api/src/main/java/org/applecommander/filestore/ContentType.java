@@ -80,7 +80,9 @@ public enum ContentType {
     /// RobotWar source code. No CR's, just "]" at beginning of line.
     ROBOTWAR_SOURCE(Subtype.TEXT),
     /// MagicWindow "formatted" document (type "B" not "T").
-    MAGIC_WINDOW_FORMATTED_DOCUMENT(Subtype.WORD_PROCESSOR);
+    MAGIC_WINDOW_FORMATTED_DOCUMENT(Subtype.WORD_PROCESSOR),
+    /// Merlin source formats.
+    MERLIN_SOURCE(Subtype.TEXT);
 
     public final Subtype subtype;
 

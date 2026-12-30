@@ -35,6 +35,7 @@ public class ConverterRepository {
             case LOW_ASCII -> Optional.of(new ASCIIConverter(false));
             case PASCAL_TEXT -> Optional.of(new PascalTextConverter());
             case ROBOTWAR_SOURCE -> Optional.of(new RobotWarSourceConverter());
+            case MERLIN_SOURCE -> Optional.of(new MerlinSourceConverter());
             default -> Optional.empty();
         };
     }
