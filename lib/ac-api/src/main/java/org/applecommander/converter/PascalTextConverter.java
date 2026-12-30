@@ -58,7 +58,7 @@ import java.io.*;
 /// codes, and some won't.
 ///
 /// (Thanks to Hans Otten for sending in this information.)
-public class PascalTextConverter implements TextConverter {
+public class PascalTextConverter implements TextWriter {
     public static final char NUL = 0x00;
     public static final char CR = 0x0d;
     public static final char DLE = 0x10;

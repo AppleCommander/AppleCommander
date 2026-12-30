@@ -27,7 +27,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 
 /// Handle conversion of ASCII data.
-public class ASCIIConverter implements TextConverter {
+public class ASCIIConverter implements TextWriter {
     private final boolean highBitOn;
 
     public ASCIIConverter(boolean highBitOn) {

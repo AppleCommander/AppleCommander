@@ -20,7 +20,6 @@
 package org.applecommander.converter;
 
 import org.applecommander.filestore.FileEntry;
-import org.applecommander.filestore.WritableFileEntry;
 import org.applecommander.util.DataBuffer;
 
 /// A text converter handles conversion of text formats between the native
@@ -38,11 +37,7 @@ import org.applecommander.util.DataBuffer;
 public interface TextConverter {
     /// Convert the file entry's data to text.
     String read(FileEntry fileEntry);
-    /// Convert the given text to the text data format and write to the file entry.
-    void write(WritableFileEntry fileEntry, String text);
 
     /// Convert the data to text.
     String toText(DataBuffer data);
-    /// Convert the given text to the text data format.
-    DataBuffer toData(String text);
 }

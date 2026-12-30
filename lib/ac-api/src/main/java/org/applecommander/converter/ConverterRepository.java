@@ -27,14 +27,26 @@ import java.util.Optional;
 /// The `ConverterRepository` is used to translate `ContentType` to specific types of converters.
 public class ConverterRepository {
     /// Identify the appropriate type of `TextConverter` for the given `ContentType`.
-    /// Note that the `TextConverter` is unique in that it is two-way and is used for reading
-    /// _and_ writing text files.
+    /// Note that the `TextConverter` is unique in that it possibly has a partner `TextWriter`
+    /// that supports writing text to a file.
     public static Optional<TextConverter> getTextConverter(ContentType contentType) {
         return switch (contentType) {
             case HIGH_ASCII -> Optional.of(new ASCIIConverter(true));
             case LOW_ASCII -> Optional.of(new ASCIIConverter(false));
             case PASCAL_TEXT -> Optional.of(new PascalTextConverter());
             case ROBOTWAR_SOURCE -> Optional.of(new RobotWarSourceConverter());
+            default -> Optional.empty();
+        };
+    }
+
+    /// Identify the appropriate type of `TextWriter` for the given `ContentType`.
+    /// Note that the `TextWriter` is unique in that it is two-way and is used for reading
+    /// _and_ writing text files.
+    public static Optional<TextWriter> getTextWriter(ContentType contentType) {
+        return switch (contentType) {
+            case HIGH_ASCII -> Optional.of(new ASCIIConverter(true));
+            case LOW_ASCII -> Optional.of(new ASCIIConverter(false));
+            case PASCAL_TEXT -> Optional.of(new PascalTextConverter());
             default -> Optional.empty();
         };
     }

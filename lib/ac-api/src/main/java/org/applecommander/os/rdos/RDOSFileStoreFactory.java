@@ -21,7 +21,7 @@ package org.applecommander.os.rdos;
 
 import com.webcodepro.applecommander.storage.DiskConstants;
 import org.applecommander.converter.ConverterRepository;
-import org.applecommander.converter.TextConverter;
+import org.applecommander.converter.TextWriter;
 import org.applecommander.device.*;
 import org.applecommander.filestore.ConfigurationOption;
 import org.applecommander.filestore.ContentType;
@@ -128,8 +128,8 @@ public class RDOSFileStoreFactory implements FileStoreFactory, RDOSConstants {
             startup.setAddress(0xb100);
             String content = getValidatedValue(options, STARTUP_CONTENT_FIELD, STARTUP_CONTENT_DEFAULT);
             content = String.join(":", content.split("[\r\n]")) + "\r";
-            TextConverter textConverter = ConverterRepository.getTextConverter(ContentType.HIGH_ASCII).orElseThrow();
-            textConverter.write(startup, content);
+            TextWriter textWriter = ConverterRepository.getTextWriter(ContentType.HIGH_ASCII).orElseThrow();
+            textWriter.write(startup, content);
             // Need to copy the entry to 0xF60 (track 0, sector F, offset 0x60)
             DataBuffer block = blockDevice.readBlock(15);
             block.put(0x60, startup.readEntry());

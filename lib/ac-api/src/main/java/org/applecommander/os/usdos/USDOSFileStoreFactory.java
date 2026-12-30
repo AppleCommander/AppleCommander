@@ -21,7 +21,7 @@ package org.applecommander.os.usdos;
 
 import org.applecommander.applesingle.AppleSingle;
 import org.applecommander.converter.ConverterRepository;
-import org.applecommander.converter.TextConverter;
+import org.applecommander.converter.TextWriter;
 import org.applecommander.device.SectorOrder;
 import org.applecommander.device.TrackSectorDevice;
 import org.applecommander.filestore.ConfigurationOption;
@@ -147,8 +147,8 @@ public class USDOSFileStoreFactory implements FileStoreFactory, USDOSConstants {
             }
             if (getFlagValue(options, HELP_BAT_FLAG)) {
                 USDOSFileEntry file = rootDirectory.createFile("HELP.BAT");
-                TextConverter converter = ConverterRepository.getTextConverter(file.getContentType()).orElseThrow();
-                converter.write(file, new String(helpBat.readAllBytes()));
+                TextWriter writer = ConverterRepository.getTextWriter(file.getContentType()).orElseThrow();
+                writer.write(file, new String(helpBat.readAllBytes()));
             }
             return fileStore;
         }

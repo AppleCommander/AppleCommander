@@ -20,10 +20,8 @@
 package org.applecommander.converter;
 
 import org.applecommander.filestore.FileEntry;
-import org.applecommander.filestore.WritableFileEntry;
 import org.applecommander.util.DataBuffer;
 
-import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 
 /// Translate the RobotWar source code to text. It's high ASCII but no
@@ -34,12 +32,6 @@ public class RobotWarSourceConverter implements TextConverter {
     public String read(FileEntry fileEntry) {
         DataBuffer data = fileEntry.getDataFork();
         return toText(data);
-    }
-
-    /// Convert the given text to the text data format and write to the file entry.
-    @Override
-    public void write(WritableFileEntry fileEntry, String text) {
-        fileEntry.setDataFork(toData(text));
     }
 
     /// Convert the data to text.
@@ -58,21 +50,5 @@ public class RobotWarSourceConverter implements TextConverter {
             }
         }
         return sw.toString();
-    }
-
-    /// Convert the given text to the text data format.
-    /// This assumes text is expected format (begins with `]`).
-    @Override
-    public DataBuffer toData(String text) {
-        final int mask = 0x80;
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        for (int ch : text.toCharArray()) {
-            if (ch == '\n') {
-                // Skip (not written)
-            } else {
-                output.write(ch | mask);
-            }
-        }
-        return DataBuffer.wrap(output.toByteArray());
     }
 }
