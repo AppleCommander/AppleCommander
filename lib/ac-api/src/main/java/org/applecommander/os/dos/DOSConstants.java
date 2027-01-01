@@ -50,5 +50,6 @@ public interface DOSConstants {
     int TS_OFFSET = 0x05;
     int TS_FIRST_PAIR = 0x0c;
 
-    Set<Capability> CAPABILITIES = EnumSet.of(Capability.SUPPORTS_DELETED_FILES);
+    Set<Capability> CAPABILITIES = EnumSet.of(Capability.SUPPORTS_DELETED_FILES, Capability.DELETE_FILES,
+                                              Capability.WRITE_FILES, Capability.CREATE_FILES);
 }

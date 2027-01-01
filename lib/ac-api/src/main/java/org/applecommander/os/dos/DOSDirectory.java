@@ -20,16 +20,17 @@
 package org.applecommander.os.dos;
 
 import org.applecommander.device.TrackSectorDevice;
-import org.applecommander.filestore.Directory;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
+import org.applecommander.filestore.WritableDirectory;
 import org.applecommander.os.dos.DOSLinkFollower.ContinuationFlag;
+import org.applecommander.usage.SectorAllocator;
 import org.applecommander.util.DataBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class DOSDirectory implements Directory, DOSConstants {
+public class DOSDirectory implements WritableDirectory, DOSConstants {
     private final DOSFileStore fileStore;
     private final TrackSectorDevice device;
 
@@ -40,22 +41,21 @@ public class DOSDirectory implements Directory, DOSConstants {
 
     /// Returns the FileStore that this Directory belongs to.
     @Override
-    public FileStore getFileStore() {
+    public DOSFileStore getFileStore() {
         return fileStore;
     }
 
     /// Returns the name of this directory.
     @Override
     public String getName() {
-        DataBuffer vtoc = fileStore.readVTOC();
-        int volumeNumber = vtoc.getUnsignedByte(VTOC_VOLUME_NUMBER);
+        int volumeNumber = fileStore.getVTOC().getUnsignedByte(VTOC_VOLUME_NUMBER);
         return String.format("DISK VOLUME %d", volumeNumber);
     }
 
     /// Return all entries that are stored in this directory.
     @Override
     public List<FileEntry> getFiles() {
-        DataBuffer vtoc = fileStore.readVTOC();
+        DataBuffer vtoc = fileStore.getVTOC();
         int track = vtoc.getUnsignedByte(NEXT_TRACK);
         int sector = vtoc.getUnsignedByte(NEXT_SECTOR);
         List<FileEntry> list = new ArrayList<>();
@@ -75,5 +75,22 @@ public class DOSDirectory implements Directory, DOSConstants {
             return ContinuationFlag.CONTINUE;
         });
         return list;
+    }
+
+    /// Delete a file.
+    @Override
+    public void deleteFile(FileEntry fileEntry) {
+        DOSFileEntry file = (DOSFileEntry) fileEntry;
+        // Free both the file sectors and the sector index sector.
+        SectorAllocator allocator = fileStore.get(SectorAllocator.class).orElseThrow();
+        file.getFileSectors(true).forEach(allocator::markFree);
+        fileStore.writeVTOC();
+        // Mark file as deleted (AFTER we free sectors).
+        file.modifyEntry(entry -> {
+            entry.putByte(ENTRY_FILE_NAME+ENTRY_NAME_LENGTH-1, entry.getUnsignedByte(ENTRY_TS_TRACK));
+            entry.putByte(ENTRY_TS_TRACK, 0xff);
+        });
+        // Tell everyone about it.
+        fileStore.notifyChangeListeners(FileStore.ChangeType.FILE_DELETED);
     }
 }

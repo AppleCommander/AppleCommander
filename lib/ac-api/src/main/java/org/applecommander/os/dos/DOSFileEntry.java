@@ -32,6 +32,7 @@ import org.applecommander.util.DataBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class DOSFileEntry implements FileEntry, DOSConstants {
     private final DOSDirectory parent;
@@ -50,6 +51,13 @@ public class DOSFileEntry implements FileEntry, DOSConstants {
 
     public DataBuffer readEntry() {
         return device.readSector(catalogTrack, catalogSector).slice(entryOffset, ENTRY_LENGTH);
+    }
+    public void modifyEntry(Consumer<DataBuffer> consumer) {
+        DataBuffer sectorData = device.readSector(catalogTrack, catalogSector);
+        DataBuffer entryData = sectorData.slice(entryOffset, ENTRY_LENGTH);
+        consumer.accept(entryData);
+        device.writeSector(catalogTrack, catalogSector, sectorData);
+        parent.getFileStore().notifyChangeListeners(FileStore.ChangeType.ATTRIBUTES_UPDATED);
     }
 
     /// The `Directory` that holds this file.

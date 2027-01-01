@@ -28,6 +28,7 @@ import org.applecommander.ui.DisplayColumn;
 import org.applecommander.ui.DisplayMode;
 import org.applecommander.usage.ComputedSectorUsage;
 import org.applecommander.usage.ComputedSectorUsage.UsagePopulator;
+import org.applecommander.usage.SectorAllocator;
 import org.applecommander.usage.UsageType;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
@@ -35,40 +36,86 @@ import org.applecommander.util.InformationGroup;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent> implements FileStore, DOSConstants {
     private final TrackSectorDevice device;
     private final int catalogTrack;
     private final DOSDirectory rootDirectory;
     private final ComputedSectorUsage usage;
+    private final SectorAllocator allocator;
+    private DataBuffer vtoc;
 
     DOSFileStore(TrackSectorDevice device, int catalogTrack) {
         this.device = device;
         this.catalogTrack = catalogTrack;
         this.rootDirectory = new DOSDirectory(this);
         this.usage = new ComputedSectorUsage(device.getGeometry(), this::usage);
+        this.allocator = new SectorAllocator(this::getUsage, this::setUsed, device.getGeometry());
+        readVTOC();
     }
 
-    public DataBuffer readVTOC() {
-        return device.readSector(catalogTrack, 0);
+    /// Read in a fresh copy of the VTOC.
+    public void readVTOC() {
+        this.vtoc = device.readSector(catalogTrack, 0);
+        this.usage.populateUsage();
+    }
+
+    /// Write out the current copy of the VTOC.
+    public void writeVTOC() {
+        device.writeSector(catalogTrack, 0, vtoc);
+    }
+
+    /// Make the raw VTOC available to classes in the package.
+    DataBuffer getVTOC() {
+        return vtoc;
+    }
+
+    void notifyChangeListeners(ChangeType changeType) {
+        switch (changeType) {
+            case DATA_UPDATED, FILE_CREATED, FILE_DELETED -> readVTOC();
+        }
+        notifyChangeListeners(new FileStoreChangeEvent(this, changeType));
+    }
+
+    /// Common method to compute the VTOC bitmap location. Call with an application action function
+    /// and return whatever makes sense (including `null` for, essentially, no return).
+    public <T> T actOnVTOCBitmap(int track, int sector, BiFunction<Integer,Integer,T> actionFn) {
+        final int sectorsPerTrack = vtoc.getUnsignedByte(VTOC_SECTORS_PER_TRACK);
+        int bitNumber = sectorsPerTrack - sector - 1;
+        int sectorOffset = bitNumber >> 3;
+        int bit = 7 - (bitNumber & 0x7);
+        int trackOffset = VTOC_BITMAP_BASE + (track * 4);
+        int offset = trackOffset + sectorOffset;
+        return actionFn.apply(offset, bit);
+    }
+
+    /// Get the usage type for the given sector.
+    public UsageType getUsage(int track, int sector) {
+        return actOnVTOCBitmap(track, sector, (offset, bit) -> {
+            UsageType usedType = track < 3 ? UsageType.SYSTEM : UsageType.USED;
+            return vtoc.isBitSet(offset,bit) ? UsageType.FREE : usedType;
+        });
+    }
+
+    /// Set the used status for a sector in the sector usage bitmap.
+    public void setUsed(int track, int sector, boolean used) {
+        actOnVTOCBitmap(track, sector, (offset, bit) -> {
+            // Free = bit on; Used = bit off
+            vtoc.putBit(offset, bit, !used);
+            return null;
+        });
     }
 
     /// Compute the usage for this disk. We layer file details on top of the standard used/free indicators
     /// as well as the catalog, VTOC, boot, and system.
     public void usage(UsagePopulator populator) {
-        DataBuffer vtoc = readVTOC();
         final int tracksPerDisk = vtoc.getUnsignedByte(VTOC_TRACKS_PER_DISK);
         final int sectorsPerTrack = vtoc.getUnsignedByte(VTOC_SECTORS_PER_TRACK);
         // Mark the used/free sectors based on the VTOC contents
         for (int track=0; track<tracksPerDisk; track++) {
-            int trackOffset = VTOC_BITMAP_BASE + (track * 4);
-            UsageType usedType = track < 3 ? UsageType.SYSTEM : UsageType.USED;
             for (int sector=0; sector<sectorsPerTrack; sector++) {
-                int bitNumber = sectorsPerTrack - sector - 1;
-                int sectorOffset = bitNumber >> 3;
-                int bit = 7 - (bitNumber & 0x7);
-                int offset = trackOffset + sectorOffset;
-                populator.setUsage(track, sector, vtoc.isBitSet(offset,bit) ? UsageType.FREE : usedType);
+                populator.setUsage(track, sector, getUsage(track, sector));
             }
         }
         // Always.
@@ -95,7 +142,6 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     /// Get the type of file store. This is a generic name, such as "RDOS 2.1" or "ShrinkIt".
     @Override
     public String getType() {
-        DataBuffer vtoc = readVTOC();
         int releaseNumber = vtoc.getUnsignedByte(VTOC_RELEASE_NUMBER);
         int minorVersion = 3;
         if (device.getGeometry().sectorsPerTrack() == 13) {
@@ -109,7 +155,6 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     /// different labels such as "Disk 1" and "Disk 2".
     @Override
     public String getLabel() {
-        DataBuffer vtoc = readVTOC();
         int volumeNumber = vtoc.getUnsignedByte(VTOC_VOLUME_NUMBER);
         return String.format("DISK VOLUME %d", volumeNumber);
     }
@@ -149,7 +194,7 @@ public class DOSFileStore extends ChangeRegistry<FileStore.FileStoreChangeEvent>
     /// Retrieve non-standard components.
     @Override
     public <T> Optional<T> get(Class<T> iface) {
-        return Container.get(iface, device, usage);
+        return Container.get(iface, device, usage, allocator);
     }
 
     /// Get information about this component.
