@@ -204,6 +204,14 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	}
 
 	/**
+	 * Indicate if this is a GS/OS extended file (storage type $5), which has
+	 * a data fork and a resource fork.
+	 */
+	public boolean isExtendedFile() {
+		return getStorageType() == 0x05;
+	}
+
+	/**
 	 * Get the key pointer.  This is either the data block (seedling),
 	 * index block (sapling), or master index block (tree).
 	 */
@@ -343,6 +351,12 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 * Compute the size of this file (in bytes).
 	 */
 	public int getSize() {
+		if (isExtendedFile()) {
+			// The directory EOF is the size of the extended key block;
+			// the file size is the data fork's EOF.
+			byte[] extendedKeyBlock = getDisk().readBlock(getKeyPointer());
+			return AppleUtil.get3ByteValue(extendedKeyBlock, ProdosFormatDisk.DATA_FORK_ENTRY + 5);
+		}
 		return getEofPosition();
 	}
 
@@ -490,6 +504,14 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	}
 
 	/**
+	 * Get the resource fork of a GS/OS extended file, or null if this file
+	 * has no resource fork.
+	 */
+	public byte[] getResourceForkData() {
+		return getDisk().getResourceForkData(this);
+	}
+
+	/**
 	 * Set the file data.  This is essentially the save operation.
 	 * Specifically, if the filetype is binary, the length and
 	 * address need to be set.  If the filetype is applesoft or
@@ -581,6 +603,25 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 				return filter;
 			}
 			// fall through to BinaryFileFilter...
+			break;
+		case 0xc8:		// FNT
+			if (auxtype == 0x0000 && IigsFontFileFilter.isFont(getFileData())) {	// QuickDraw II font
+				return new IigsFontFileFilter();
+			}
+			break;
+		case 0xd8:		// SND
+			if (auxtype == 0x0000 && IigsSoundFileFilter.isSound(getFileData())) {	// Audio IFF or raw sample
+				return new IigsSoundFileFilter();
+			}
+			if (auxtype == 0x0002 && IigsSoundFileFilter.isAsif(getFileData())) {	// ASIF instrument
+				return new IigsSoundFileFilter();
+			}
+			if (auxtype == 0x0004 && IigsSoundFileFilter.readWaveBank(getFileData()) != null) {	// SynthLAB waves
+				return new IigsSoundFileFilter();
+			}
+			if (isExtendedFile() && IigsSoundFileFilter.readResourceFork(getResourceForkData()) != null) {
+				return new IigsSoundFileFilter();	// System 6 sounds: an rSoundSample resource
+			}
 			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...

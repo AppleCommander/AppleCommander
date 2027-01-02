@@ -22,6 +22,7 @@ package io.github.applecommander.acx.command;
 import com.webcodepro.applecommander.storage.FileEntry;
 import com.webcodepro.applecommander.storage.FileFilter;
 import com.webcodepro.applecommander.storage.filters.BinaryFileFilter;
+import com.webcodepro.applecommander.storage.filters.IigsSoundFileFilter;
 import com.webcodepro.applecommander.storage.filters.HexDumpFileFilter;
 import com.webcodepro.applecommander.util.filestreamer.FileStreamer;
 import com.webcodepro.applecommander.util.filestreamer.FileTuple;
@@ -58,6 +59,11 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
     @Option(names = { "-o", "--output" }, description = "Extract to file or to directory (default is stdout).")
     private File outputFile;
     
+    @Option(names = { "--sample-rate" }, paramLabel = "<hertz>",
+            description = "Sample rate for IIgs sounds with no rate of their own (default "
+                + IigsSoundFileFilter.DEFAULT_SAMPLE_RATE + ").")
+    private Integer sampleRate;
+
     @Parameters(arity = "*", description = "File glob(s) to extract (default = '*') - be cautious of quoting!")
     private List<String> globs = Arrays.asList("*");
 
@@ -71,6 +77,11 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
                 errors.add("--output must be a directory");
             }
         }
+        if (sampleRate != null && (sampleRate < IigsSoundFileFilter.MINIMUM_SAMPLE_RATE
+                || sampleRate > IigsSoundFileFilter.MAXIMUM_SAMPLE_RATE)) {
+            errors.add(String.format("--sample-rate must be from %d to %d",
+                    IigsSoundFileFilter.MINIMUM_SAMPLE_RATE, IigsSoundFileFilter.MAXIMUM_SAMPLE_RATE));
+        }
         if (!errors.isEmpty()) {
             throw new ParameterException(spec.commandLine(), String.join(", ", errors));
         }
@@ -79,6 +90,17 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
     @Override
     public int handleCommand() throws Exception {
         validate();
+        if (sampleRate != null) {
+            // The rate applies to every IIgs sound filter chosen, suggested or by method.
+            Function<FileEntry,FileFilter> chosen = extraction.extractFunction;
+            extraction.extractFunction = entry -> {
+                FileFilter ff = chosen.apply(entry);
+                if (ff instanceof IigsSoundFileFilter sound) {
+                    sound.setSampleRate(sampleRate);
+                }
+                return ff;
+            };
+        }
         
         Consumer<FileTuple> fileHandler = 
                 (outputFile == null) ? this::writeToStdout : this::writeToOutput;
