@@ -64,6 +64,10 @@ public class ProdosFileEntryReaderWriter implements FileEntryReader, FileEntryWr
         return Optional.ofNullable(fileEntry.getFileData());
     }
     @Override
+    public Optional<byte[]> getResourceData() {
+        return Optional.ofNullable(fileEntry.getResourceForkData());
+    }
+    @Override
     public void setFileData(byte[] data) {
         try {
             fileEntry.setFileData(data);
@@ -77,7 +81,6 @@ public class ProdosFileEntryReaderWriter implements FileEntryReader, FileEntryWr
             // If we have a resource fork in addition to a data fork,
             // then we've got a GSOS storage type $5. 
             fileEntry.setFileData(data, resource);
-            fileEntry.setStorageType(0x05);
         } catch (DiskFullException e) {
             throw new RuntimeException(e);
         }
