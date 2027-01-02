@@ -20,18 +20,26 @@
 package org.applecommander.javafx.filestore;
 
 import com.webcodepro.applecommander.ui.AppleCommander;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCharacterCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -42,8 +50,10 @@ import javafx.stage.Stage;
 import org.applecommander.applesingle.AppleSingle;
 import org.applecommander.bastools.api.BasTools;
 import org.applecommander.capability.Capability;
+import org.applecommander.javafx.BackgroundWork;
 import org.applecommander.disassembler.api.Disassembler;
 import org.applecommander.filestore.FileStore;
+import org.applecommander.filestore.FileStoreFactory;
 import org.applecommander.filestore.FileStores;
 import org.applecommander.javafx.AppleCommanderFX;
 import org.applecommander.javafx.FXControls;
@@ -51,6 +61,7 @@ import org.applecommander.javafx.content.FileContentWindow;
 import org.applecommander.javafx.filestore.view.DiskUsageView;
 import org.applecommander.javafx.filestore.view.FileView;
 import org.applecommander.javafx.filestore.view.InformationView;
+import org.applecommander.javafx.settings.RecentFiles;
 import org.applecommander.javafx.settings.Settings;
 import org.applecommander.javafx.settings.SettingsDialog;
 import org.applecommander.javafx.wizard.CreateFileStoreWizard;
@@ -63,6 +74,7 @@ import org.applecommander.util.FileExtensions;
 import org.applecommander.util.FileExtensions.FileExtension;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,6 +83,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static org.applecommander.javafx.FxUtils.*;
 
@@ -79,6 +92,7 @@ public class FileStoreWindow {
 
     // Primary toolbar
     private final Button openFileButton;
+    private final MenuButton recentFilesButton;
     private final Button createFileButton;
     private final Button saveFileButton;
     private final Button saveFileAsButton;
@@ -93,6 +107,9 @@ public class FileStoreWindow {
     private final VBox landingPage;
     private final Button switchDiskButton;
     private final Label statusLabel;
+    private final ProgressBar progressBar;
+    private final Label progressLabel;
+    private final Button cancelButton;
     private final FileView fileView;
     private final DiskUsageView diskUsageView;
     private final InformationView informationView;
@@ -103,6 +120,8 @@ public class FileStoreWindow {
     private final BooleanProperty supportsDiskUsage = new SimpleBooleanProperty();
     private final IntegerProperty changeCount = new SimpleIntegerProperty();
     private final BooleanProperty canSave = new SimpleBooleanProperty();
+    private final BooleanProperty busy = new SimpleBooleanProperty();
+    private Runnable cancelAction;
     private final List<FileContentWindow> childWindows = new ArrayList<>();
 
     private String priorExtensionSelection;
@@ -118,6 +137,10 @@ public class FileStoreWindow {
     }
     public void addChange() {
         changeCount.setValue(changeCount.getValue() + 1);
+    }
+    /// True while background work (open, save or import) runs for this window.
+    public BooleanProperty busyProperty() {
+        return busy;
     }
 
     public static void openNewWindow(List<FileStore> fileStores) {
@@ -160,6 +183,17 @@ public class FileStoreWindow {
     public FileStoreWindow(Stage stage) {
         this.primaryStage = stage;
         stage.setOnCloseRequest(event -> {
+            if (busy.get()) {
+                // Closing now could exit the application while an image is half written.
+                Alert alert = new Alert(Alert.AlertType.INFORMATION);
+                alert.initOwner(primaryStage);
+                alert.setTitle("Still Working");
+                alert.setHeaderText("AppleCommander is still working on this image.");
+                alert.setContentText("Wait for it to finish, or use Cancel where it is offered, then close the window.");
+                alert.showAndWait();
+                event.consume();
+                return;
+            }
             if (changeCount.getValue() > 0) {
                 if (!showYesNoDialog("Unsaved Data",
                         "This image has changes and has not been saved. Exit anyway?")) {
@@ -171,6 +205,12 @@ public class FileStoreWindow {
         });
 
         openFileButton = createButton("open-file.png", "Open", _ -> openFile());
+        recentFilesButton = new MenuButton("Recent");
+        recentFilesButton.setTooltip(new Tooltip("Open a recently used disk image"));
+        recentFilesButton.setFocusTraversable(false);
+        // Rebuilt each time it opens, so images opened in other windows are listed too.
+        recentFilesButton.setOnShowing(_ -> refreshRecentFilesMenu());
+        refreshRecentFilesMenu();
         createFileButton = createButton("new-file.png", "Create", _ -> createFile());
         saveFileButton = createButton("save-file.png", "Save", _ -> saveFile());
         saveFileAsButton = createButton("save-as-file.png", "Save As...", _ -> saveFileAs());
@@ -184,7 +224,7 @@ public class FileStoreWindow {
         HBox viewModeBox = new HBox(filesViewButton, diskUsageViewButton, informationViewButton);
 
         ToolBar toolBar = new ToolBar(
-            openFileButton, createFileButton, saveFileButton, saveFileAsButton, settingsButton, aboutButton,
+            openFileButton, recentFilesButton, createFileButton, saveFileButton, saveFileAsButton, settingsButton, aboutButton,
             new Separator(Orientation.VERTICAL),
             viewModeBox,
             new Separator(Orientation.VERTICAL)
@@ -193,7 +233,7 @@ public class FileStoreWindow {
         saveFileButton.disableProperty().bind(changeCount.isEqualTo(0).or(canSave.not()));
 
         ImageView logo = new ImageView(imageUrl("AppleCommanderLogoLarge.png"));
-        Label label = new Label("No disk image open. Use open to browse for a disk image.");
+        Label label = new Label("No disk image open. Use Open to browse for a disk image, or drop disk images here.");
         label.setTextFill(Color.BLACK);
         Rectangle border = new Rectangle();
         border.setWidth(logo.getImage().getWidth() + 50);
@@ -221,7 +261,21 @@ public class FileStoreWindow {
         switchDiskButton.setGraphic(imageView);
         switchDiskButton.setFocusTraversable(false);
         statusLabel = new Label("No disk image opened.");
-        HBox footer = new HBox(switchDiskButton, statusLabel);
+        Region footerSpacer = new Region();
+        HBox.setHgrow(footerSpacer, Priority.ALWAYS);
+        progressLabel = new Label();
+        progressBar = new ProgressBar();
+        progressBar.setPrefWidth(160);
+        cancelButton = new Button("Cancel");
+        cancelButton.setFocusTraversable(false);
+        cancelButton.setCursor(Cursor.DEFAULT);
+        cancelButton.setOnAction(_ -> {
+            if (cancelAction != null) {
+                cancelAction.run();
+                cancelButton.setDisable(true);
+            }
+        });
+        HBox footer = new HBox(switchDiskButton, statusLabel, footerSpacer, progressLabel, progressBar, cancelButton);
         footer.setSpacing(6);
         footer.setPadding(new Insets(6));
         footer.setAlignment(Pos.CENTER_LEFT);
@@ -230,6 +284,41 @@ public class FileStoreWindow {
         window.setTop(toolBar);
         window.setCenter(contentPane);
         window.setBottom(footer);
+
+        // Host files dropped on the window open as disk images. The file list of an open
+        // image handles its own drops (it imports them) and consumes them, so only drops
+        // on the rest of the window (the landing page, toolbar, footer and other views)
+        // reach these handlers. Files dragged out of a file list are not accepted here.
+        window.setOnDragOver(event -> {
+            Dragboard db = event.getDragboard();
+            if (!busy.get() && db.hasFiles() && !db.hasContent(FileView.APPLESINGLE_MIME)
+                    && DiskImageDrop.hasCandidates(db.getFiles())) {
+                event.acceptTransferModes(TransferMode.COPY);
+            }
+            event.consume();
+        });
+        window.setOnDragDropped(event -> {
+            Dragboard db = event.getDragboard();
+            boolean accepted = !busy.get() && db.hasFiles() && !db.hasContent(FileView.APPLESINGLE_MIME);
+            if (accepted) {
+                // The drop is complete once the background open has started.
+                openDiskImages(new ArrayList<>(db.getFiles()));
+            }
+            event.setDropCompleted(accepted);
+            event.consume();
+        });
+
+        // While background work runs, the toolbar and content are disabled and only
+        // the progress area (and Cancel, when the work offers it) is active.
+        toolBar.disableProperty().bind(busy);
+        contentPane.disableProperty().bind(busy);
+        window.cursorProperty().bind(Bindings.when(busy).then(Cursor.WAIT).otherwise((Cursor) null));
+        progressLabel.visibleProperty().bind(busy);
+        progressLabel.managedProperty().bind(busy);
+        progressBar.visibleProperty().bind(busy);
+        progressBar.managedProperty().bind(busy);
+        cancelButton.managedProperty().bind(cancelButton.visibleProperty());
+        cancelButton.setVisible(false);
 
         filesViewButton.disableProperty().bind(fileStoreSelection.selectedItemProperty().isNull());
         diskUsageViewButton.disableProperty().bind(fileStoreSelection.selectedItemProperty().isNull().or(supportsDiskUsage.not()));
@@ -284,6 +373,13 @@ public class FileStoreWindow {
     }
 
     public void bindScene(Scene scene) {
+        // Keyboard shortcuts would bypass the disabled toolbar, so drop them while busy.
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (busy.get()) {
+                event.consume();
+            }
+        });
+
         // Open: Shortcut + o (lowercase)
         applyShortcutToButton(scene, openFileButton, "Open Disk",
                 new KeyCharacterCombination("o", KeyCombination.SHORTCUT_DOWN), this::openFile);
@@ -302,6 +398,9 @@ public class FileStoreWindow {
     }
 
     private void openFile() {
+        if (busy.get()) {
+            return;
+        }
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Open Apple II disk image");
         Settings.getLastOpenedDirectory().ifPresent(fileChooser::setInitialDirectory);
@@ -319,8 +418,134 @@ public class FileStoreWindow {
         }
         this.priorExtensionSelection = fileChooser.getSelectedExtensionFilter().getDescription();
         Settings.setLastOpenedDirectory(selectedFile.getParentFile());
-        Optional<Source> source = Sources.create(selectedFile);
-        var inspected = FileStores.inspect(source.orElseThrow());
+        openImageFile(selectedFile);
+    }
+
+    /// Read one disk image in the background and show it as Open does: in this window,
+    /// asking about a new window when an image is already open. A recognized image is
+    /// remembered in the recent list.
+    private void openImageFile(File selectedFile) {
+        if (busy.get()) {
+            return;
+        }
+        Task<FileStoreFactory.Context> task = new Task<>() {
+            @Override
+            protected FileStoreFactory.Context call() throws Exception {
+                updateMessage("Opening " + selectedFile.getName() + "...");
+                return readFile(selectedFile);
+            }
+        };
+        runInBackground(task, null, inspected -> {
+            if (!inspected.fileStores.isEmpty()) {
+                Settings.addRecentFile(selectedFile);
+                refreshRecentFilesMenu();
+            }
+            showInspected(inspected);
+        }, t -> showErrorDialog("Could not open file", t));
+    }
+
+    /// Open host files as disk images (dropped files and files named on the command line).
+    /// They are read in the background. The first recognized image opens in this window
+    /// when it is empty; every other one opens in a new window, so an open image is never
+    /// replaced. Files that do not open are reported together in one message.
+    public void openDiskImages(List<File> files) {
+        if (busy.get() || files.isEmpty()) {
+            return;
+        }
+        Task<DiskImageDrop.Result> task = new Task<>() {
+            @Override
+            protected DiskImageDrop.Result call() {
+                updateMessage(files.size() == 1
+                        ? "Opening " + files.getFirst().getName() + "..."
+                        : String.format("Opening %d files...", files.size()));
+                return DiskImageDrop.inspect(files);
+            }
+        };
+        runInBackground(task, null, this::showDropped,
+                t -> showErrorDialog("Could not open files", t));
+    }
+
+    private void showDropped(DiskImageDrop.Result result) {
+        for (DiskImageDrop.Opened opened : result.opened()) {
+            try {
+                if (fileStoreSelection.isEmpty()) {
+                    openFileStore(opened.fileStores(), false);
+                } else {
+                    openNewWindow(opened.fileStores());
+                }
+                Settings.addRecentFile(opened.file());
+            } catch (Throwable t) {
+                showErrorDialog("Could not open " + opened.file().getName(), t);
+            }
+        }
+        refreshRecentFilesMenu();
+        if (!result.hasProblems()) {
+            return;
+        }
+        if (result.opened().isEmpty() && result.unrecognized().isEmpty() && result.unreadable().size() == 1) {
+            DiskImageDrop.Unreadable unreadable = result.unreadable().getFirst();
+            showErrorDialog("Could not open " + unreadable.file().getName(), unreadable.error());
+            return;
+        }
+        StringBuilder content = new StringBuilder();
+        if (!result.unrecognized().isEmpty()) {
+            content.append("Not recognized as disk images:\n");
+            result.unrecognized().forEach(file -> content.append("* ").append(file.getName()).append("\n"));
+        }
+        if (!result.unreadable().isEmpty()) {
+            content.append("Could not be read:\n");
+            result.unreadable().forEach(unreadable -> {
+                content.append("* ").append(unreadable.file().getName());
+                if (unreadable.error().getMessage() != null) {
+                    content.append(" (").append(unreadable.error().getMessage()).append(")");
+                }
+                content.append("\n");
+            });
+        }
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.initOwner(primaryStage);
+        alert.setTitle("Unable to open image");
+        alert.setHeaderText(result.opened().isEmpty()
+                ? "No disk image was opened."
+                : String.format("%d of %d files opened.", result.opened().size(),
+                        result.opened().size() + result.unrecognized().size() + result.unreadable().size()));
+        alert.setContentText(content.toString());
+        alert.showAndWait();
+    }
+
+    /// Rebuild the Recent menu from the settings. Images that no longer exist are left
+    /// out and forgotten.
+    private void refreshRecentFilesMenu() {
+        RecentFiles stored = Settings.getRecentFiles();
+        RecentFiles recent = stored.existing();
+        if (!recent.paths().equals(stored.paths())) {
+            Settings.setRecentFiles(recent);
+        }
+        List<MenuItem> items = new ArrayList<>();
+        for (String path : recent.paths()) {
+            File file = new File(path);
+            MenuItem item = new MenuItem(file.getName());
+            item.setMnemonicParsing(false);
+            item.setOnAction(_ -> openImageFile(file));
+            items.add(item);
+        }
+        if (items.isEmpty()) {
+            MenuItem none = new MenuItem("No recent disk images");
+            none.setDisable(true);
+            items.add(none);
+        } else {
+            MenuItem clear = new MenuItem("Clear Recent List");
+            clear.setOnAction(_ -> {
+                Settings.setRecentFiles(RecentFiles.empty());
+                refreshRecentFilesMenu();
+            });
+            items.add(new SeparatorMenuItem());
+            items.add(clear);
+        }
+        recentFilesButton.getItems().setAll(items);
+    }
+
+    private void showInspected(FileStoreFactory.Context inspected) {
         if (!inspected.fileStores.isEmpty()) {
             openFileStore(inspected.fileStores, true);
         }
@@ -413,26 +638,101 @@ public class FileStoreWindow {
     }
 
     public void saveFile() {
-        try {
-            FileStore fileStore = fileStoreSelection.getSelectedItem();
-            fileStore.flush();
-            Source source = fileStore.get(Source.class).orElseThrow();
-            if (source.hasChanged()) {
+        if (busy.get() || fileStoreSelection.isEmpty()) {
+            return;
+        }
+        FileStore fileStore = fileStoreSelection.getSelectedItem();
+        BackupStrategy backupStrategy = Settings.getBackupStrategy();
+        Task<Boolean> task = new Task<>() {
+            @Override
+            protected Boolean call() throws Exception {
+                updateMessage("Saving...");
+                fileStore.flush();
+                Source source = fileStore.get(Source.class).orElseThrow();
+                if (!source.hasChanged()) {
+                    return false;
+                }
                 // A source is not always backed by a file, so only backup if we have a Path
                 Optional<Path> opt = fileStore.get(Path.class);
                 if (opt.isPresent()) {
-                    BackupStrategy backupStrategy = Settings.getBackupStrategy();
                     backupStrategy.backup(opt.get().toString());
                 }
                 source.save();
+                return true;
+            }
+        };
+        // Only mark the image saved once the save has succeeded.
+        runInBackground(task, null, saved -> {
+            if (saved) {
                 changeCount.setValue(0);
             }
+        }, t -> showErrorDialog("Could not save file", t));
+    }
+
+    /**
+     * Read and inspect a disk image file. A file that cannot be read (missing,
+     * locked, empty, or not a recognized source) is passed to onError, and
+     * the result is empty; unrecognized formats still return a context with
+     * messages.
+     */
+    static Optional<FileStoreFactory.Context> inspectFile(File file, Consumer<Throwable> onError) {
+        try {
+            return Optional.of(readFile(file));
         } catch (Throwable t) {
-            showErrorDialog("Could not save file", t);
+            onError.accept(t);
+            return Optional.empty();
         }
     }
 
+    /// Read and inspect a disk image file, throwing if it cannot be read. Safe to call
+    /// from a background thread: it does not touch the interface.
+    static FileStoreFactory.Context readFile(File file) throws IOException {
+        Source source = Sources.create(file)
+                .orElseThrow(() -> new IOException("Unable to read " + file));
+        return FileStores.inspect(source);
+    }
+
+    /// Run a task on the shared background executor while this window shows it is busy.
+    /// The handlers run on the JavaFX thread. When onCancel is not null, a Cancel button
+    /// is shown and calls it; the task is expected to notice and finish early on its own.
+    /// While busy, the toolbar, content and keyboard shortcuts are disabled and the
+    /// window cannot be closed.
+    public <T> void runInBackground(Task<T> task, Runnable onCancel, Consumer<T> onSuccess,
+                                    Consumer<Throwable> onFailure) {
+        if (busy.get()) {
+            throw new IllegalStateException("Background work is already running for this window");
+        }
+        cancelAction = onCancel;
+        cancelButton.setVisible(onCancel != null);
+        cancelButton.setDisable(false);
+        progressBar.progressProperty().bind(task.progressProperty());
+        progressLabel.textProperty().bind(task.messageProperty());
+        busy.set(true);
+        task.setOnSucceeded(_ -> {
+            endBackgroundWork();
+            onSuccess.accept(task.getValue());
+        });
+        task.setOnFailed(_ -> {
+            endBackgroundWork();
+            onFailure.accept(task.getException());
+        });
+        task.setOnCancelled(_ -> endBackgroundWork());
+        BackgroundWork.execute(task);
+    }
+
+    private void endBackgroundWork() {
+        progressBar.progressProperty().unbind();
+        progressLabel.textProperty().unbind();
+        progressLabel.setText("");
+        cancelAction = null;
+        cancelButton.setVisible(false);
+        busy.set(false);
+    }
+
     public void saveFileAs() {
+        if (busy.get() || fileStoreSelection.isEmpty()) {
+            return;
+        }
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Save Apple II disk image");
         Settings.getLastOpenedDirectory().ifPresent(fileChooser::setInitialDirectory);
@@ -449,15 +749,19 @@ public class FileStoreWindow {
         }
         Settings.setLastOpenedDirectory(selectedFile.getParentFile());
 
-        try {
-            fileStore.flush();
-            Files.write(selectedFile.toPath(), source.readAllBytes().asBytes(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Optional<Source> newSource = Sources.create(selectedFile);
-            var inspected = FileStores.inspect(newSource.get());
-            openFileStore(inspected.fileStores, false);
-        } catch (Throwable t) {
-            showErrorDialog("Could not save file", t);
-        }
+        Task<FileStoreFactory.Context> task = new Task<>() {
+            @Override
+            protected FileStoreFactory.Context call() throws Exception {
+                updateMessage("Saving " + selectedFile.getName() + "...");
+                fileStore.flush();
+                Files.write(selectedFile.toPath(), source.readAllBytes().asBytes(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                return readFile(selectedFile);
+            }
+        };
+        // The new image replaces the current one (and resets the change count) only after
+        // the write and the re-read succeed; on failure the unsaved image stays open.
+        runInBackground(task, null, inspected -> openFileStore(inspected.fileStores, false),
+                t -> showErrorDialog("Could not save file", t));
     }
 
     public void settings() {
@@ -501,6 +805,9 @@ public class FileStoreWindow {
     }
 
     private void switchDisk() {
+        if (busy.get()) {
+            return;
+        }
         if (fileStoreSelection.getSelectedIndex()+1 < fileStoreSelection.getItemCount()) {
             fileStoreSelection.selectNext();
         }

@@ -27,8 +27,10 @@ import org.applecommander.javafx.filestore.FileStoreWindow;
 import org.applecommander.javafx.settings.Settings;
 import org.applecommander.javafx.settings.ThemeSelection;
 
+import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.List;
 
 public class AppleCommanderFX extends Application {
     private static AppleCommanderFX application;
@@ -43,7 +45,13 @@ public class AppleCommanderFX extends Application {
             Settings.getThemeSelection().orElse(ThemeSelection.MODENA).apply();
         });
 
-        FileStoreWindow.createWindow(stage);
+        FileStoreWindow window = FileStoreWindow.createWindow(stage);
+        // Disk images named on the command line open as if dropped on the new window:
+        // the first here, any others in their own windows.
+        List<File> files = getParameters().getUnnamed().stream().map(File::new).toList();
+        if (!files.isEmpty()) {
+            window.openDiskImages(files);
+        }
     }
 
     static void main(String[] args) {

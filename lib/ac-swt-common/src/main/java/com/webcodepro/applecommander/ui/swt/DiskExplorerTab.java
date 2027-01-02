@@ -28,22 +28,21 @@ import com.webcodepro.applecommander.storage.os.dos33.DosFormatDisk;
 import com.webcodepro.applecommander.storage.os.gutenberg.GutenbergFormatDisk;
 import com.webcodepro.applecommander.storage.os.nakedos.NakedosFormatDisk;
 import com.webcodepro.applecommander.storage.os.pascal.PascalFormatDisk;
-import com.webcodepro.applecommander.storage.os.prodos.ProdosDiskSizeDoesNotMatchException;
 import com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk;
 import com.webcodepro.applecommander.storage.os.rdos.RdosFormatDisk;
 import com.webcodepro.applecommander.ui.ImportSpecification;
 import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
+import com.webcodepro.applecommander.ui.swt.util.BackgroundWork;
 import com.webcodepro.applecommander.ui.swt.util.DropDownSelectionListener;
+import com.webcodepro.applecommander.ui.swt.util.FileDrop;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.ui.swt.wizard.exportfile.ExportWizard;
 import com.webcodepro.applecommander.ui.swt.wizard.importfile.ImportWizard;
 import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.Host;
-import com.webcodepro.applecommander.util.StreamUtil;
 import com.webcodepro.applecommander.util.TextBundle;
-import org.applecommander.applesingle.AppleSingle;
 import org.applecommander.device.*;
 import org.applecommander.device.Device;
 import org.applecommander.hint.Hint;
@@ -857,6 +856,8 @@ public class DiskExplorerTab {
 		if (formatChanged) {
 			fileTable.dispose();
 			fileTable = new Table(sashForm, SWT.MULTI | SWT.FULL_SELECTION | SWT.BORDER);
+			// The new table accepts dropped disk images like the rest of the window.
+			FileDrop.install(fileTable);
 			fileTable.addListener(SWT.KeyUp, createFileKeyboardHandler());
 			fileTable.addListener(SWT.KeyUp, createToolbarCommandHandler());
 			fileTable.setHeaderVisible(true);
@@ -954,62 +955,114 @@ public class DiskExplorerTab {
 	 * Export all selected files.
 	 */
 	protected void exportFile(String directory) {
-		boolean promptForIndividualFiles = (directory == null);
 		TableItem[] selection = fileTable.getSelection();
-		for (int i=0; i<selection.length; i++) {
-			TableItem tableItem = selection[i];
-			FileEntry fileEntry = (FileEntry) tableItem.getData();
-			String filename = null;
-			if (promptForIndividualFiles) {
-				FileDialog fileDialog = new FileDialog(shell, SWT.SAVE);
-				fileDialog.setFilterPath(userPreferences.getExportDirectory());
-				if (fileFilter != null) {
-					fileDialog.setFileName(fileFilter.getSuggestedFileName(fileEntry));
-				} else {
-					fileDialog.setFileName(fileEntry.getFilename());
-				}
-				filename = fileDialog.open();
-				directory = fileDialog.getFilterPath();
-			} else if (fileFilter != null) {
-				filename = directory + File.separator + AppleUtil.
-					getNiceFilename(fileFilter.getSuggestedFileName(fileEntry));
-			} else {
-				filename = directory + File.separator + AppleUtil.
-					getNiceFilename(fileEntry.getFilename());
-			}
-			if (filename != null) {
-				userPreferences.setExportDirectory(directory);
-				try {
-					File file = new File(filename);
-					if (file.exists()) {
-						int answer = SwtUtil.showYesNoDialog(shell, 
-								textBundle.get("FileExistsTitle"), //$NON-NLS-1$
-								textBundle.format("FileExistsMessage", filename)); //$NON-NLS-1$
-						if (answer == SWT.NO) {
-							return; // do not overwrite file
-						}
-					}
-					byte[] data = null;
-					if (fileFilter != null) {
-						data = fileFilter.filter(fileEntry);
+		if (selection.length == 0) {
+			return;
+		}
+		List<FileEntry> entries = new ArrayList<>();
+		for (TableItem tableItem : selection) {
+			entries.add((FileEntry) tableItem.getData());
+		}
+		final FileFilter filter = fileFilter;
+		if (directory != null) {
+			userPreferences.setExportDirectory(directory);
+		}
+		// Progress meter for export:
+		Shell dialog = new Shell(shell, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+		dialog.setText(textBundle.get("ExportWizardToolItem")); //$NON-NLS-1$
+		// The export runs on a worker thread; only Cancel ends it early.
+		dialog.addListener(SWT.Close, event -> event.doit = false);
+		GridLayout layout = new GridLayout(2, false);
+		layout.horizontalSpacing = 5;
+		layout.marginHeight = 5;
+		layout.marginWidth = 5;
+		layout.verticalSpacing = 5;
+		dialog.setLayout(layout);
+		Label label = new Label(dialog, SWT.NONE);
+		label.setText(textBundle.get("ImportingFilesProcessingLabel")); //$NON-NLS-1$
+		Label countLabel = new Label(dialog, SWT.NONE);
+		GridData gridData = new GridData();
+		gridData.widthHint = 300;
+		countLabel.setLayoutData(gridData);
+		label = new Label(dialog, SWT.NONE);
+		label.setText(textBundle.get("ImportingFilesFilenameLabel")); //$NON-NLS-1$
+		Label nameLabel = new Label(dialog, SWT.NONE);
+		gridData = new GridData();
+		gridData.widthHint = 300;
+		nameLabel.setLayoutData(gridData);
+		ProgressBar progressBar = new ProgressBar(dialog, SWT.NONE);
+		gridData = new GridData(GridData.FILL_HORIZONTAL);
+		gridData.horizontalSpan = 2;
+		progressBar.setLayoutData(gridData);
+		progressBar.setMinimum(0);
+		progressBar.setMaximum(entries.size());
+		Button cancelButton = new Button(dialog, SWT.PUSH);
+		cancelButton.setText(textBundle.get("CancelButton")); //$NON-NLS-1$
+		gridData = new GridData(GridData.HORIZONTAL_ALIGN_END);
+		gridData.horizontalSpan = 2;
+		cancelButton.setLayoutData(gridData);
+		dialog.pack();
+		SwtUtil.center(shell, dialog);
+		dialog.open();
+		// Filter and write on a worker thread; the questions are asked here, on
+		// the user-interface thread, with the progress dialog as their parent.
+		ExportFilesTask task = new ExportFilesTask(entries, filter, directory,
+			(index, total, entry) -> {
+				if (dialog.isDisposed()) return;
+				countLabel.setText(textBundle.format("FileNofM", index+1, total)); //$NON-NLS-1$
+				nameLabel.setText(entry.getFilename());
+				progressBar.setSelection(index);
+			},
+			new ExportFilesTask.Questions() {
+				@Override
+				public String chooseFilename(FileEntry fileEntry) {
+					FileDialog fileDialog = new FileDialog(dialog, SWT.SAVE);
+					fileDialog.setFilterPath(userPreferences.getExportDirectory());
+					if (filter != null) {
+						fileDialog.setFileName(filter.getSuggestedFileName(fileEntry));
 					} else {
-						data = fileEntry.getFormattedDisk().getFileData(fileEntry);
+						fileDialog.setFileName(fileEntry.getFilename());
 					}
-					OutputStream outputStream = new FileOutputStream(file);
-					outputStream.write(data);
-					outputStream.close();
-				} catch (Exception ex) {
-					String errorMessage = ex.getMessage();
-					if (errorMessage == null) {
-						errorMessage = ex.getClass().getName();
+					String filename = fileDialog.open();
+					if (filename != null) {
+						userPreferences.setExportDirectory(fileDialog.getFilterPath());
 					}
-					int answer = SwtUtil.showOkCancelErrorDialog(shell,
-							textBundle.get("ExportErrorTitle"), //$NON-NLS-1$
-							textBundle.format("ExportErrorMessage",  //$NON-NLS-1$
-									filename, errorMessage));
-					if (answer == SWT.CANCEL) break;	// break out of loop
+					return filename;
 				}
-			}
+				@Override
+				public boolean overwrite(String filename) {
+					return SwtUtil.showYesNoDialog(dialog,
+							textBundle.get("FileExistsTitle"), //$NON-NLS-1$
+							textBundle.format("FileExistsMessage", filename)) == SWT.YES; //$NON-NLS-1$
+				}
+				@Override
+				public boolean continueAfterError(String filename, String errorMessage) {
+					return SwtUtil.showOkCancelErrorDialog(dialog,
+							textBundle.get("ExportErrorTitle"), //$NON-NLS-1$
+							textBundle.format("ExportErrorMessage", //$NON-NLS-1$
+									filename, errorMessage)) != SWT.CANCEL;
+				}
+			});
+		BackgroundWork<Integer> work = BackgroundWork.start(
+			BackgroundWork.uiThread(shell.getDisplay()), task,
+			(exported, cancelled) -> closeProgressDialog(dialog),
+			error -> {
+				closeProgressDialog(dialog);
+				if (!shell.isDisposed()) {
+					SwtUtil.showErrorDialog(shell,
+							textBundle.get("ExportErrorTitle"), //$NON-NLS-1$
+							error.getMessage() != null ? error.getMessage() : error.getClass().getName());
+				}
+			});
+		cancelButton.addListener(SWT.Selection, event -> {
+			work.cancel();
+			cancelButton.setEnabled(false);
+		});
+	}
+	private static void closeProgressDialog(Shell dialog) {
+		if (!dialog.isDisposed()) {
+			dialog.close();
+			dialog.dispose();
 		}
 	}
 	/**
@@ -1053,6 +1106,8 @@ public class DiskExplorerTab {
 				// Progress meter for import wizard:
 				dialog = new Shell(shell, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
 				dialog.setText(textBundle.get("ImportingFilesTitle")); //$NON-NLS-1$
+				// The import runs on a worker thread; only Cancel ends it early.
+				dialog.addListener(SWT.Close, event -> event.doit = false);
 				GridLayout layout = new GridLayout();
 				layout.horizontalSpacing = 5;
 				layout.makeColumnsEqualWidth = false;
@@ -1080,64 +1135,72 @@ public class DiskExplorerTab {
 				progressBar.setLayoutData(gridData);
 				progressBar.setMinimum(0);
 				progressBar.setMaximum(specs.size());
+				Button cancelButton = new Button(dialog, SWT.PUSH);
+				cancelButton.setText(textBundle.get("CancelButton")); //$NON-NLS-1$
+				gridData = new GridData(GridData.HORIZONTAL_ALIGN_END);
+				gridData.horizontalSpan = 2;
+				cancelButton.setLayoutData(gridData);
 				dialog.pack();
 				SwtUtil.center(shell, dialog);
 				dialog.open();
-				// begin the import:
-				for (int i=0; i<specs.size(); i++) {
-					ImportSpecification spec = 
-						(ImportSpecification) specs.get(i);
-					countLabel.setText(textBundle.format("FileNofM", //$NON-NLS-1$
-							i+1, specs.size()));
-					nameLabel.setText(spec.getSourceFilename());
-					progressBar.setSelection(i);
-					byte[] fileData = null;
-					if (spec.hasFileData()) {
-						fileData = spec.getFileData();
-					} else {
-						ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-						InputStream input =  new FileInputStream(spec.getSourceFilename());
-						StreamUtil.copy(input, buffer);
-						fileData = buffer.toByteArray();
-					}
-					FileEntry fileEntry = directory.createFile();
-					fileEntry.setFilename(spec.getTargetFilename());
-					fileEntry.setFiletype(spec.getFiletype());
-					if (spec.isRawFileImport()) {
-						disks[0].setFileData(fileEntry, fileData);
-					} else {
-						if (AppleSingle.test(fileData)) {
-							AppleSingle as = AppleSingle.read(fileData);
-							fileData = as.getDataFork();
+				// Import on a worker thread. The dialog is application-modal, so no
+				// other operation can change this disk until the import ends.
+				final Shell progressDialog = dialog;
+				ImportFilesTask task = new ImportFilesTask(specs, directory, disks[0],
+					(index, total, spec) -> {
+						if (progressDialog.isDisposed()) return;
+						countLabel.setText(textBundle.format("FileNofM", //$NON-NLS-1$
+								index+1, total));
+						nameLabel.setText(spec.getSourceFilename());
+						progressBar.setSelection(index);
+					},
+					() -> SwtUtil.showYesNoDialog(progressDialog,
+							textBundle.get("ResizeDiskTitle"), //$NON-NLS-1$
+							textBundle.get("ResizeDiskMessage")) == SWT.YES); //$NON-NLS-1$
+				BackgroundWork<Integer> work = BackgroundWork.start(
+					BackgroundWork.uiThread(shell.getDisplay()), task,
+					(imported, cancelled) -> {
+						finishImport(progressDialog, null);
+						if (cancelled && !shell.isDisposed()) {
+							SwtUtil.showOkDialog(shell,
+									textBundle.get("ImportCanceledTitle"), "%s", //$NON-NLS-1$ //$NON-NLS-2$
+									textBundle.format("ImportCanceledMessage", //$NON-NLS-1$
+											imported, specs.size()));
 						}
-						if (fileEntry.needsAddress()) {
-							fileEntry.setAddress(spec.getAddress());
-						}
-						try {
-							fileEntry.setFileData(fileData);
-						} catch (ProdosDiskSizeDoesNotMatchException ex) {
-							int answer = SwtUtil.showYesNoDialog(shell,
-									textBundle.get("ResizeDiskTitle"), //$NON-NLS-1$
-									textBundle.get("ResizeDiskMessage")); //$NON-NLS-1$
-							if (answer == SWT.YES) {
-								ProdosFormatDisk prodosDisk = (ProdosFormatDisk) 
-									fileEntry.getFormattedDisk();
-								prodosDisk.resizeDiskImage();
-								fileEntry.setFileData(fileData);
-							}
-						}
-					}
-				}
+					},
+					error -> finishImport(progressDialog, error));
+				cancelButton.addListener(SWT.Selection, event -> {
+					work.cancel();
+					cancelButton.setEnabled(false);
+				});
 			} catch (Exception ex) {
-				SwtUtil.showErrorDialog(shell,
-						textBundle.get("ImportErrorTitle"), //$NON-NLS-1$
-						textBundle.format("ImportErrorMessage", ex.getMessage())); //$NON-NLS-1$
+				finishImport(dialog, ex);
 			}
+		}
+	}
+	/**
+	 * Close the import progress dialog, report an import error if there was
+	 * one, and refresh the file list. Runs on the user-interface thread.
+	 */
+	private void finishImport(Shell dialog, Throwable error) {
+		if (dialog != null && !dialog.isDisposed()) {
 			dialog.close();
 			dialog.dispose();
-			changeCurrentFormat(currentFormat);
-			saveToolItem.setEnabled(true);
 		}
+		if (fileTable.isDisposed()) {
+			return;
+		}
+		if (error != null) {
+			SwtUtil.showErrorDialog(shell,
+					textBundle.get("ImportErrorTitle"), //$NON-NLS-1$
+					textBundle.format("ImportErrorMessage", error.getMessage())); //$NON-NLS-1$
+		}
+		try {
+			changeCurrentFormat(currentFormat);
+		} catch (DiskException e) {
+			diskWindow.handle(e);
+		}
+		saveToolItem.setEnabled(true);
 	}
 	/**
 	 * Sort the file table by the specified columnIndex.
@@ -1736,10 +1799,34 @@ public class DiskExplorerTab {
 		private int page = 1;
 		private int dpiY;
 		private int dpiX;
-		public Printing(Printer printer) {
+		private final Display display;
+		public Printing(Printer printer, Display display) {
 			this.printer = printer;
+			this.display = display;
 		}
 		public void run() {
+			try {
+				printJob();
+			} finally {
+				if (gc != null) gc.dispose();
+				if (normalFont != null) normalFont.dispose();
+				if (headerFont != null) headerFont.dispose();
+			}
+		}
+		/**
+		 * Show a disk error on the user-interface thread. Printing runs on
+		 * its own thread, and SWT widgets may only be created on the
+		 * user-interface thread.
+		 */
+		protected void reportError(final DiskException e) {
+			if (display.isDisposed()) return;
+			display.asyncExec(() -> {
+				if (!shell.isDisposed()) {
+					DiskExplorerTab.this.diskWindow.handle(e);
+				}
+			});
+		}
+		protected void printJob() {
 			if (printer.startJob(getDisk(0).getFilename())) {
 				clientArea = printer.getClientArea();
 				dpiY = printer.getDPI().y;
@@ -1774,7 +1861,7 @@ public class DiskExplorerTab {
 					try {
 						printFiles(disk, 1);
 		            } catch (DiskException e) {
-		            	DiskExplorerTab.this.diskWindow.handle(e);
+		            	reportError(e);
 		            }
 				}
 				if (y != clientArea.y) {	// partial page
@@ -1891,10 +1978,14 @@ public class DiskExplorerTab {
 			return;
 		}
 		final Printer printer = new Printer(printerData);
+		final Display display = shell.getDisplay();
 		new Thread() {
 			public void run() {
-				new Printing(printer).run();
-				printer.dispose();
+				try {
+					new Printing(printer, display).run();
+				} finally {
+					printer.dispose();
+				}
 			}
 		}.start();
 	}
