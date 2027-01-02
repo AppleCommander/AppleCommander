@@ -204,6 +204,14 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	}
 
 	/**
+	 * Indicate if this is a GS/OS extended file (storage type $5), which has
+	 * a data fork and a resource fork.
+	 */
+	public boolean isExtendedFile() {
+		return getStorageType() == 0x05;
+	}
+
+	/**
 	 * Get the key pointer.  This is either the data block (seedling),
 	 * index block (sapling), or master index block (tree).
 	 */
@@ -343,6 +351,12 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 * Compute the size of this file (in bytes).
 	 */
 	public int getSize() {
+		if (isExtendedFile()) {
+			// The directory EOF is the size of the extended key block;
+			// the file size is the data fork's EOF.
+			byte[] extendedKeyBlock = getDisk().readBlock(getKeyPointer());
+			return AppleUtil.get3ByteValue(extendedKeyBlock, ProdosFormatDisk.DATA_FORK_ENTRY + 5);
+		}
 		return getEofPosition();
 	}
 
@@ -490,6 +504,14 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	}
 
 	/**
+	 * Get the resource fork of a GS/OS extended file, or null if this file
+	 * has no resource fork.
+	 */
+	public byte[] getResourceForkData() {
+		return getDisk().getResourceForkData(this);
+	}
+
+	/**
 	 * Set the file data.  This is essentially the save operation.
 	 * Specifically, if the filetype is binary, the length and
 	 * address need to be set.  If the filetype is applesoft or
@@ -543,6 +565,15 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			return new AppleWorksWordProcessorFileFilter();
 		case 0x1b:		// ASP
 			return new AppleWorksSpreadSheetFileFilter();
+		case 0x50:		// GWP
+			if (auxtype == 0x8010) {		// AppleWorks GS word processor
+				return new AppleWorksGSWordProcessorFileFilter();
+			} else if (auxtype == 0x5445) {	// Teach document
+				return new TeachFileFilter();
+			}
+			break;
+		case 0xa0:		// WP: WordPerfect for the Apple II
+			return new WordPerfectFileFilter();
 		case 0xfc:		// BAS
 			return new ApplesoftFileFilter();
 		case 0xfa:		// INT
