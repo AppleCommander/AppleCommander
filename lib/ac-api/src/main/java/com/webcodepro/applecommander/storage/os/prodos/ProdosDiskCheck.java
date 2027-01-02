@@ -38,6 +38,7 @@ public class ProdosDiskCheck implements DiskCheck {
     // Classifications - maybe an enum?
     public static final String DIRECTORY = "directory";
     public static final String ALLOCATION = "allocation";
+    public static final String FILE = "file";
 
     private final ProdosFormatDisk disk;
     private final BlockDevice device;
@@ -45,7 +46,6 @@ public class ProdosDiskCheck implements DiskCheck {
     private final List<Finding> findings = new ArrayList<>();
     private final BitSet usedBlocks = new BitSet();
     private boolean applePascalAreaFound = false;
-    private boolean gsosExtendedFileFound = false;
 
     public ProdosDiskCheck(ProdosFormatDisk disk, BlockDevice device) {
         this.disk = disk;
@@ -75,17 +75,18 @@ public class ProdosDiskCheck implements DiskCheck {
                     checkDirectoryEntryConstants(subdirectory.getSubdirectoryHeader());
                 }
                 case ProdosFileEntry file -> {
+                    checkFileDamage(file, parentDirectory.getDirname());
                     switch (file.getStorageType()) {
                         case 0x00 -> { /* Deleted file - ignore */ }
-                        case 0x01 -> usedBlocks.set(file.getKeyPointer());
+                        case 0x01 -> markBlock(usedBlocks, file.getKeyPointer());
                         case 0x02 -> markIndexBlocks(usedBlocks, file.getKeyPointer(), false);
                         case 0x03 -> markIndexBlocks(usedBlocks, file.getKeyPointer(), true);
                         case 0x04 -> applePascalAreaFound = true;
-                        case 0x05 -> gsosExtendedFileFound = true;
+                        case 0x05 -> markExtendedFile(usedBlocks, file.getKeyPointer());
                         case 0x0d -> { /* Subdirectory file, should never get here? */ }
                         case 0x0e -> { /* Subdirectory Header - ignore */ }
                         case 0x0f -> { /* Volume Directory Header - ignore */ }
-                        default -> throw new RuntimeException("Unexpected storage_type: " + file.getStorageType());
+                        default -> { /* Not a ProDOS storage type; reported by checkFileDamage. */ }
                     }
                     if (!file.isDeleted()) fileCount++;
                 }
@@ -95,6 +96,14 @@ public class ProdosDiskCheck implements DiskCheck {
         return fileCount;
     }
 
+    private void checkFileDamage(ProdosFileEntry file, String directoryName) {
+        disk.getDamage(file).ifPresent(damage -> {
+            String description = String.format("File %s in %s is damaged: %s.",
+                    file.getFilename(), directoryName, damage);
+            findings.add(new Finding(description, Optional.empty(), FILE,
+                    Coordinate.block(file.getFileEntryBlock())));
+        });
+    }
     private void checkSubdirectoryHeaderPointer(ProdosDirectoryEntry subdirectory, int parentHeaderPointer, String parentName) {
         final String pointingAtVolumeHeader = "Subdirectory %s is not pointing to the key block of disk %s.";
         final String pointingAtSubdirectoryHeader = "Subdirectory %s is not pointing to the key block of directory %s.";
@@ -161,12 +170,8 @@ public class ProdosDiskCheck implements DiskCheck {
         }
 
         // Identify known problem areas
-        if (applePascalAreaFound || gsosExtendedFileFound) {
-            String description;
-            if (applePascalAreaFound && gsosExtendedFileFound) description = "Both an Apple Pascal Area and GS/OS Extended File";
-            else if (applePascalAreaFound) description = "An Apple Pascal Area";
-            else description = "A GS/OS Extended File";
-            Finding finding = new Finding(description + " was found, making block allocation incomplete.",
+        if (applePascalAreaFound) {
+            Finding finding = new Finding("An Apple Pascal Area was found, making block allocation incomplete.",
                     Optional.empty(), ALLOCATION, Coordinate.block(2));
             findings.add(finding);
             return;
@@ -209,12 +214,43 @@ public class ProdosDiskCheck implements DiskCheck {
             block = data.getUnsignedShort(2);
         }
     }
+    /**
+     * A GS/OS extended file (storage type $5): the extended key block holds a mini-entry for
+     * the data fork at +$00 and the resource fork at +$100, each a storage type byte and a
+     * key block, as ProDOS 8 Technical Note #25 describes. Mark the key block and both forks.
+     */
+    private void markExtendedFile(BitSet usedBlocks, int keyBlock) {
+        if (!disk.isInVolume(keyBlock)) {
+            return;
+        }
+        usedBlocks.set(keyBlock);
+        DataBuffer extended = device.readBlock(keyBlock);
+        for (int offset : new int[] { 0x000, 0x100 }) {
+            int storageType = extended.getUnsignedByte(offset) & 0x0f;
+            int forkKeyBlock = extended.getUnsignedShort(offset + 1);
+            switch (storageType) {
+                case 0x01 -> markBlock(usedBlocks, forkKeyBlock);
+                case 0x02 -> markIndexBlocks(usedBlocks, forkKeyBlock, false);
+                case 0x03 -> markIndexBlocks(usedBlocks, forkKeyBlock, true);
+                default -> { /* Not a fork storage type; reported by checkFileDamage. */ }
+            }
+        }
+    }
+    /** Blocks outside the volume (in a damaged file) are reported as damage, not marked. */
+    private void markBlock(BitSet usedBlocks, int block) {
+        if (disk.isInVolume(block)) {
+            usedBlocks.set(block);
+        }
+    }
     private void markIndexBlocks(BitSet usedBlocks, int block, boolean masterIndexBlock) {
+        if (!disk.isInVolume(block)) {
+            return;
+        }
         usedBlocks.set(block);
         DataBuffer data = device.readBlock(block);
         for (int i=0; i<256; i++) {
             block = data.getUnsignedByte(i) + (data.getUnsignedByte(0x100+i)<<8);
-            usedBlocks.set(block);
+            markBlock(usedBlocks, block);
             if (block > 0 && masterIndexBlock) {
                 markIndexBlocks(usedBlocks, block, false);
             }

@@ -56,6 +56,7 @@ public class ProdosDiskFactory implements DiskFactory {
     public boolean check(BlockDevice device) {
         int nextBlock = 2;
         DataBuffer volumeDirectory = device.readBlock(nextBlock);
+        DataBuffer volumeHeader = volumeDirectory;
         int priorBlock = volumeDirectory.getUnsignedShort(0x00);
         int storageType = volumeDirectory.getUnsignedByte(0x04) >> 4;
         int entryLength = volumeDirectory.getUnsignedByte(0x23);
@@ -89,7 +90,15 @@ public class ProdosDiskFactory implements DiskFactory {
                         && keyPointer < totalBlocks
                         && blocksUsed < totalBlocks
                         && headerPointer < totalBlocks;
-                if (!good) return false;
+                if (!good) {
+                    // A real file entry with a bad pointer, on a volume with a real name, is a
+                    // damaged ProDOS disk rather than some other format: keep it, so the entry
+                    // can be listed as damaged. Anything less clear still rules ProDOS out.
+                    if (!isProdosName(volumeHeader, 0x04) || !isFileEntry(volumeDirectory, i)) {
+                        return false;
+                    }
+                    good = true;
+                }
             }
             nextBlock = volumeDirectory.getUnsignedShort(0x02);
             if (nextBlock == 0) break;
@@ -97,5 +106,29 @@ public class ProdosDiskFactory implements DiskFactory {
             volumeDirectory = device.readBlock(nextBlock);
         }
         return good;
+    }
+
+    /** Storage types a file entry can have: seedling, sapling, tree, Pascal area, extended. */
+    private static boolean isFileEntry(DataBuffer block, int offset) {
+        int storageType = block.getUnsignedByte(offset) >> 4;
+        boolean knownType = storageType == 0x1 || storageType == 0x2 || storageType == 0x3
+                || storageType == 0x4 || storageType == 0x5 || storageType == 0xd;
+        return knownType && isProdosName(block, offset);
+    }
+
+    /**
+     * True when the length nibble at {@code offset} and the bytes after it form a ProDOS name:
+     * 1 to 15 characters, a letter first, then letters, digits or periods.
+     */
+    static boolean isProdosName(DataBuffer block, int offset) {
+        int length = block.getUnsignedByte(offset) & 0x0f;
+        if (length == 0) return false;
+        for (int n=0; n<length; n++) {
+            int ch = block.getUnsignedByte(offset + 1 + n);
+            boolean letter = ch >= 'A' && ch <= 'Z';
+            boolean other = ch >= '0' && ch <= '9' || ch == '.';
+            if (!(letter || (n > 0 && other))) return false;
+        }
+        return true;
     }
 }

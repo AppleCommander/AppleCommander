@@ -24,6 +24,7 @@ import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.TextBundle;
 import org.applecommander.device.BlockDevice;
 import org.applecommander.device.Coordinate;
+import org.applecommander.exception.InvalidFormatException;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
@@ -59,6 +60,12 @@ public class ProdosFormatDisk extends FormattedDisk {
 	 * The Volume Directory block number.
 	 */
 	private static final int VOLUME_DIRECTORY_BLOCK = 2;
+	/**
+	 * Offsets of the data and resource fork mini-entries in the extended key
+	 * block of a GS/OS extended file (ProDOS 8 Technical Note #25).
+	 */
+	public static final int DATA_FORK_ENTRY = 0x000;
+	public static final int RESOURCE_FORK_ENTRY = 0x100;
 	/**
 	 * A complete list of all known ProDOS filetypes.  Note that this
 	 * list really cannot be complete, as there are multiple mappings per
@@ -276,8 +283,20 @@ public class ProdosFormatDisk extends FormattedDisk {
 	 * This works for the master as well as the subdirectories.
 	 */		
 	protected List<FileEntry> getFiles(int blockNumber) throws DiskException {
+		return getFiles(blockNumber, Set.of());
+	}
+
+	/**
+	 * Build a list of files, starting in the given block number, for a directory
+	 * reached through folders whose directory blocks are {@code ancestorBlocks}.
+	 * A directory that leads back into one of those blocks is a loop in a damaged
+	 * or hostile image; it is reported instead of being walked forever.
+	 */
+	protected List<FileEntry> getFiles(int blockNumber, Set<Integer> ancestorBlocks) throws DiskException {
 		List<FileEntry> files = new ArrayList<>();
-		final Set<Integer> visits = new HashSet<>();
+		final Set<Integer> visits = new HashSet<>(ancestorBlocks);
+		// Folders found here are reached through every block of this directory as well.
+		final Set<Integer> pathBlocks = Collections.unmodifiableSet(visits);
 		while (blockNumber != 0) {
 			// Prevents a recursive catalog crawling.
 			if (visits.contains(blockNumber)) {
@@ -301,7 +320,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 						int keyPointer = fileEntry.getKeyPointer();
 						ProdosDirectoryEntry directoryEntry =
 							new ProdosDirectoryEntry(this, blockNumber, offset,
-								new ProdosSubdirectoryHeader(this, keyPointer));
+								new ProdosSubdirectoryHeader(this, keyPointer), pathBlocks);
 						files.add(directoryEntry);
 					} else {
 						files.add(fileEntry);
@@ -558,15 +577,163 @@ public class ProdosFormatDisk extends FormattedDisk {
 			throw new IllegalArgumentException(textBundle.get("ProdosFormatDisk.MustHaveEntry")); //$NON-NLS-1$
 		}
 		ProdosFileEntry prodosEntry = (ProdosFileEntry) fileEntry;
-		byte[] fileData = new byte[prodosEntry.getEofPosition()];
-		if (prodosEntry.isSeedlingFile()) {
-			byte[] blockData = readBlock(prodosEntry.getKeyPointer());
-			System.arraycopy(blockData, 0, fileData, 0, prodosEntry.getEofPosition());
-		} else if (prodosEntry.isSaplingFile()) {
-			byte[] indexBlock = readBlock(prodosEntry.getKeyPointer());
+		checkNotDamaged(prodosEntry);
+		if (prodosEntry.isExtendedFile()) {
+			return getForkData(readBlock(prodosEntry.getKeyPointer()), DATA_FORK_ENTRY);
+		}
+		return getForkData(prodosEntry.getStorageType(), prodosEntry.getKeyPointer(),
+				prodosEntry.getEofPosition());
+	}
+
+	/**
+	 * Get the resource fork of a GS/OS extended file (storage type $5).
+	 * Returns null when the file has no resource fork.
+	 */
+	public byte[] getResourceForkData(ProdosFileEntry prodosEntry) {
+		if (!prodosEntry.isExtendedFile()) {
+			return null;
+		}
+		checkNotDamaged(prodosEntry);
+		return getForkData(readBlock(prodosEntry.getKeyPointer()), RESOURCE_FORK_ENTRY);
+	}
+
+	/**
+	 * Number of blocks a file may point into: the volume's total blocks, limited
+	 * to the blocks the image actually holds.
+	 */
+	protected int getVolumeBlockCount() {
+		return Math.min(volumeHeader.getTotalBlocks(), device.getGeometry().blocksOnDevice());
+	}
+
+	/**
+	 * Indicates if a block number (from a file entry, an extended key block or an
+	 * index block) is in this volume. Damaged or hostile images can point anywhere.
+	 */
+	protected boolean isInVolume(int block) {
+		return block >= 0 && block < getVolumeBlockCount();
+	}
+
+	/**
+	 * Describe what is damaged in a file entry: a storage type ProDOS does not
+	 * define, or a key block, index block or data block outside the volume.
+	 * Returns empty when nothing is found. Deleted entries, folders and Apple
+	 * Pascal areas are not checked here.
+	 */
+	public Optional<String> getDamage(ProdosFileEntry entry) {
+		int storageType = entry.getStorageType();
+		switch (storageType) {
+			case 0x00, 0x04, 0x0d, 0x0e, 0x0f:
+				return Optional.empty();
+			case 0x01, 0x02, 0x03:
+				return getForkDamage("", storageType, entry.getKeyPointer(), entry.isGEOSFile());
+			case 0x05: {
+				int keyPointer = entry.getKeyPointer();
+				if (!isInVolume(keyPointer)) {
+					return Optional.of(String.format("extended key block %d is %s",
+							keyPointer, outsideTheVolume()));
+				}
+				byte[] extendedKeyBlock = readBlock(keyPointer);
+				for (int forkOffset : new int[] { DATA_FORK_ENTRY, RESOURCE_FORK_ENTRY }) {
+					String fork = forkOffset == DATA_FORK_ENTRY ? "data fork " : "resource fork ";
+					int forkStorageType = AppleUtil.getUnsignedByte(extendedKeyBlock[forkOffset]) & 0x0f;
+					if (forkStorageType < 0x01 || forkStorageType > 0x03) {
+						return Optional.of(String.format("%sstorage type $%X is not valid",
+								fork, forkStorageType));
+					}
+					Optional<String> damage = getForkDamage(fork, forkStorageType,
+							AppleUtil.getWordValue(extendedKeyBlock, forkOffset + 1), false);
+					if (damage.isPresent()) {
+						return damage;
+					}
+				}
+				return Optional.empty();
+			}
+			default:
+				return Optional.of(String.format("storage type $%X is not valid", storageType));
+		}
+	}
+
+	/**
+	 * Check the blocks of one seedling, sapling or tree structure. GEOS files use
+	 * the last two entries of a tree's index blocks for other purposes, as in
+	 * {@link #freeBlocks(ProdosFileEntry)}.
+	 */
+	private Optional<String> getForkDamage(String fork, int storageType, int keyPointer, boolean isGEOS) {
+		if (!isInVolume(keyPointer)) {
+			return Optional.of(String.format("%skey block %d is %s", fork, keyPointer, outsideTheVolume()));
+		}
+		if (storageType == 0x02) {
+			return getIndexBlockDamage(fork, keyPointer, false);
+		} else if (storageType == 0x03) {
+			byte[] masterIndexBlock = readBlock(keyPointer);
+			for (int i=0; i<0x100; i++) {
+				if (isGEOS && i >= 0xfe) break;
+				int indexBlockNumber = AppleUtil.getWordValue(masterIndexBlock[i], masterIndexBlock[i+0x100]);
+				if (indexBlockNumber == 0) continue;
+				if (!isInVolume(indexBlockNumber)) {
+					return Optional.of(String.format("%smaster index block %d points to index block %d, %s",
+							fork, keyPointer, indexBlockNumber, outsideTheVolume()));
+				}
+				Optional<String> damage = getIndexBlockDamage(fork, indexBlockNumber, isGEOS);
+				if (damage.isPresent()) {
+					return damage;
+				}
+			}
+		}
+		return Optional.empty();
+	}
+
+	private Optional<String> getIndexBlockDamage(String fork, int indexBlockNumber, boolean isGEOS) {
+		byte[] indexBlock = readBlock(indexBlockNumber);
+		for (int i=0; i<0x100; i++) {
+			if (isGEOS && i >= 0xfe) break;
+			int blockNumber = AppleUtil.getWordValue(indexBlock[i], indexBlock[i+0x100]);
+			if (blockNumber != 0 && !isInVolume(blockNumber)) {
+				return Optional.of(String.format("%sindex block %d points to data block %d, %s",
+						fork, indexBlockNumber, blockNumber, outsideTheVolume()));
+			}
+		}
+		return Optional.empty();
+	}
+
+	private String outsideTheVolume() {
+		return String.format("outside the volume (%d blocks)", getVolumeBlockCount());
+	}
+
+	/**
+	 * Reading a damaged file would read past the image or the wrong blocks; say
+	 * what is damaged instead.
+	 */
+	private void checkNotDamaged(ProdosFileEntry entry) {
+		Optional<String> damage = getDamage(entry);
+		if (damage.isPresent()) {
+			throw new InvalidFormatException("File %s is damaged: %s.", entry.getFilename(), damage.get());
+		}
+	}
+
+	/**
+	 * Read one fork described by the mini-entry at the given offset of an
+	 * extended key block.
+	 */
+	protected byte[] getForkData(byte[] extendedKeyBlock, int forkOffset) {
+		return getForkData(AppleUtil.getUnsignedByte(extendedKeyBlock[forkOffset]) & 0x0f,
+				AppleUtil.getWordValue(extendedKeyBlock, forkOffset + 1),
+				AppleUtil.get3ByteValue(extendedKeyBlock, forkOffset + 5));
+	}
+
+	/**
+	 * Read a seedling, sapling or tree structure.
+	 */
+	protected byte[] getForkData(int storageType, int keyPointer, int eofPosition) {
+		byte[] fileData = new byte[eofPosition];
+		if (storageType == 0x01) {
+			byte[] blockData = readBlock(keyPointer);
+			System.arraycopy(blockData, 0, fileData, 0, eofPosition);
+		} else if (storageType == 0x02) {
+			byte[] indexBlock = readBlock(keyPointer);
 			getIndexBlockData(fileData, indexBlock, 0);
-		} else if (prodosEntry.isTreeFile()) {
-			byte[] masterIndexBlock = readBlock(prodosEntry.getKeyPointer());
+		} else if (storageType == 0x03) {
+			byte[] masterIndexBlock = readBlock(keyPointer);
 			int offset = 0;
 			for (int i=0; i<0x100; i++) {
 				int blockNumber = AppleUtil.getWordValue(masterIndexBlock[i], masterIndexBlock[i+0x100]);
@@ -589,9 +756,39 @@ public class ProdosFormatDisk extends FormattedDisk {
 		byte[] bitmap = readVolumeBitMap();
 		int block = prodosFileEntry.getKeyPointer();
 		if (block == 0) return;	// new entry
-		if (prodosFileEntry.isGEOSFile()) {
+		// A damaged entry or index block can point outside the volume; those blocks
+		// are neither read nor freed.
+		if (prodosFileEntry.isExtendedFile()) {
+			if (!isInVolume(block)) return;
+			// Free both forks, then the extended key block itself.
+			byte[] extendedKeyBlock = readBlock(block);
+			for (int forkOffset : new int[] { DATA_FORK_ENTRY, RESOURCE_FORK_ENTRY }) {
+				int storageType = AppleUtil.getUnsignedByte(extendedKeyBlock[forkOffset]) & 0x0f;
+				int forkKey = AppleUtil.getWordValue(extendedKeyBlock, forkOffset + 1);
+				if (forkKey == 0 || !isInVolume(forkKey)) continue;
+				setBlockFree(bitmap, forkKey);
+				if (storageType == 0x02) {
+					freeBlocksInIndex(bitmap, forkKey, false);
+				} else if (storageType == 0x03) {
+					byte[] masterIndexBlock = readBlock(forkKey);
+					for (int i=0; i<0x100; i++) {
+						int indexBlockNumber = AppleUtil.getWordValue(
+								masterIndexBlock[i], masterIndexBlock[i+0x100]);
+						if (indexBlockNumber > 0) freeBlocksInIndex(bitmap, indexBlockNumber, false);
+					}
+				}
+			}
+			setBlockFree(bitmap, block);
+			writeVolumeBitMap(bitmap);
+			return;
+		}
+		if (prodosFileEntry.isGEOSFile() && isInVolume(prodosFileEntry.getAuxiliaryType())) {
 			// A GEOS file allocates another block, pointed to by the aux bytes.
 			setBlockFree(bitmap,prodosFileEntry.getAuxiliaryType());
+		}
+		if (!isInVolume(block)) {
+			writeVolumeBitMap(bitmap);
+			return;
 		}
 		setBlockFree(bitmap,block);
 		if (prodosFileEntry.isSaplingFile()) {
@@ -617,6 +814,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 	 * Free the given index block and the data blocks it points to.
 	 */
 	private void freeBlocksInIndex(byte[] bitmap, int indexBlockNumber, boolean isGEOS) {
+		if (!isInVolume(indexBlockNumber)) return;
 		setBlockFree(bitmap, indexBlockNumber);
 		byte[] indexBlock = readBlock(indexBlockNumber);
 		for (int i=0; i<0x100; i++) {
@@ -625,7 +823,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 				// As long as we're not deleting a GEOS file, delete all entries.
 				// GEOS uses records 0xfe and 0xff for space calculations, not pointers.
 				int blockNumber = AppleUtil.getWordValue(indexBlock[i], indexBlock[i+0x100]);
-				if (blockNumber > 0) setBlockFree(bitmap, blockNumber);
+				if (blockNumber > 0 && isInVolume(blockNumber)) setBlockFree(bitmap, blockNumber);
 			}
 		}
 	}
@@ -755,29 +953,23 @@ public class ProdosFormatDisk extends FormattedDisk {
 	}
 	
 	/**
-	 * Set the data associated with the specified ProdosFileEntry into sectors
-	 * on the disk.  Automatically grows the filesystem structures from seedling
-	 * to sapling to tree. 
+	 * Write a GS/OS extended file (storage type $5) with a data fork and a
+	 * resource fork.  Per ProDOS 8 Technical Note #25, the directory entry
+	 * points to an extended key block, its blocks used counts every block of
+	 * the file (key block, both forks and their index blocks) and its EOF is
+	 * the size of the extended key block ($000200).  The extended key block
+	 * holds a mini-entry for each fork (storage type, key block, blocks used,
+	 * EOF) at +$00 (data) and +$100 (resource).  An empty fork is a seedling
+	 * with one (empty) block.  Finder information (+$08 and +$1A) is left
+	 * zero, as there is no way to supply it through this API.
 	 */
-	// TODO: the writing of a single fork can be factored out... it is very common to routines nearby.
 	protected void setFileData(ProdosFileEntry fileEntry, byte[] dataFork, byte[] resourceFork) 
 		throws DiskFullException {
 
-		int dataLength = 0, resourceLength = 0;
-		if (dataFork != null)
-			dataLength = dataFork.length;
-		if (resourceFork != null)
-			resourceLength = resourceFork.length;
+		if (dataFork == null) dataFork = new byte[0];
+		if (resourceFork == null) resourceFork = new byte[0];
 		// compute free space and see if the data will fit!
-		int numberOfDataBlocks = (dataLength + BLOCK_SIZE - 1) / BLOCK_SIZE +
-			(resourceLength + BLOCK_SIZE - 1) / BLOCK_SIZE;
-		int numberOfBlocks = numberOfDataBlocks;
-		if (numberOfBlocks > 1) {
-			numberOfBlocks+= ((numberOfDataBlocks-1) / 256) + 1;	// that's 128K
-			if (numberOfDataBlocks > 256) {
-				numberOfBlocks++;
-			}
-		}
+		int numberOfBlocks = 1 + getForkBlockCount(dataFork.length) + getForkBlockCount(resourceFork.length);
 		if (numberOfBlocks > getFreeBlocks() + fileEntry.getBlocksUsed()) {
 			throw new DiskFullException(textBundle.
 					format("ProdosFormatDisk.NotEnoughSpaceOnDiskError", //$NON-NLS-1$
@@ -787,149 +979,104 @@ public class ProdosFormatDisk extends FormattedDisk {
 		// free "old" data and just rewrite stuff...
 		freeBlocks(fileEntry);
 		byte[] bitmap = readVolumeBitMap();
-		int blockNumber = fileEntry.getKeyPointer();
-		if (blockNumber == 0) {
-			blockNumber = findFreeBlock(bitmap);
-		}
-		int blockCount = 0;
 		int extendedKeyBlockNumber = findFreeBlock(bitmap);
 		setBlockUsed(bitmap, extendedKeyBlockNumber);
 		byte[] extendedKeyBlockData = new byte[BLOCK_SIZE];
-		int indexBlockNumber = 0;
-		byte[] indexBlockData = null;
-		int masterIndexBlockNumber = 0;
-		byte[] masterIndexBlockData = new byte[BLOCK_SIZE];
-
-		int offset = 0;
-		numberOfDataBlocks = (dataLength + BLOCK_SIZE - 1) / BLOCK_SIZE ;
-		while (offset < dataLength) {
-			blockNumber = findFreeBlock(bitmap);
-			setBlockUsed(bitmap, blockNumber);
-			blockCount++;
-			byte[] blockData = new byte[BLOCK_SIZE];
-			int length = Math.min(BLOCK_SIZE, dataLength - offset);
-			System.arraycopy(dataFork,offset,blockData,0,length);
-			writeBlock(blockNumber, blockData);
-			if (numberOfDataBlocks > 1) {
-				// growing to a tree file
-				if (offset > 0 && (offset / BLOCK_SIZE) % 256 == 0) {
-					if (masterIndexBlockNumber == 0) {
-						masterIndexBlockNumber = findFreeBlock(bitmap);
-						setBlockUsed(bitmap, masterIndexBlockNumber);
-						blockCount++;
-					}
-					writeBlock(indexBlockNumber, indexBlockData);
-					indexBlockData = null;
-					indexBlockNumber = 0;
-				}
-				// new index block
-				if (indexBlockData == null) {	// sapling files
-					indexBlockNumber = findFreeBlock(bitmap);
-					indexBlockData = new byte[BLOCK_SIZE];
-					setBlockUsed(bitmap, indexBlockNumber);
-					blockCount++;
-					// This is only used for Tree files (but we always record it):
-					int position = (offset / (BLOCK_SIZE * 256));
-					byte low = (byte)(indexBlockNumber % 256);
-					byte high = (byte)(indexBlockNumber / 256);
-					masterIndexBlockData[position] = low;
-					masterIndexBlockData[position + 0x100] = high;
-				}
-				// record last block position in index block
-				int position = (offset / BLOCK_SIZE) % 256;
-				byte low = (byte)(blockNumber % 256);
-				byte high = (byte)(blockNumber / 256);
-				indexBlockData[position] = low;
-				indexBlockData[position + 0x100] = high;
-			}
-			offset+= BLOCK_SIZE;
-		}
-		AppleUtil.setWordValue(extendedKeyBlockData,0x03,numberOfDataBlocks); // Set the number of blocks used
-		AppleUtil.set3ByteValue(extendedKeyBlockData,0x05,	dataLength); // Set the number of bytes used
-		if ((numberOfDataBlocks == 0) || (numberOfDataBlocks == 1)) {
-			extendedKeyBlockData[0] = 1; // Set the seedling ProDOS storage type
-			AppleUtil.setWordValue(extendedKeyBlockData,1,blockNumber); // Set the master block number
-		} else if (numberOfDataBlocks <= 256) {
-			writeBlock(indexBlockNumber, indexBlockData);
-			AppleUtil.setWordValue(extendedKeyBlockData,1,indexBlockNumber); // Set the master block number
-			extendedKeyBlockData[0] = 2; // Set the sapling ProDOS storage type
-		} else {
-			writeBlock(indexBlockNumber, indexBlockData);
-			writeBlock(masterIndexBlockNumber, masterIndexBlockData);
-			AppleUtil.setWordValue(extendedKeyBlockData,1,masterIndexBlockNumber); // Set the master block number
-			extendedKeyBlockData[0] = 3; // Set the tree ProDOS storage type
-		}
-		blockCount++; // To account for extendedKeyBlock 
-
-		offset = 0;
-		indexBlockNumber = 0;
-		indexBlockData = null;
-		masterIndexBlockNumber = 0;
-		numberOfDataBlocks = (resourceLength + BLOCK_SIZE - 1) / BLOCK_SIZE;
-		while (offset < resourceLength) {
-			if (blockCount > 0) blockNumber = findFreeBlock(bitmap);
-			setBlockUsed(bitmap, blockNumber);
-			blockCount++;
-			byte[] blockData = new byte[BLOCK_SIZE];
-			int length = Math.min(BLOCK_SIZE, resourceLength - offset);
-			System.arraycopy(resourceFork,offset,blockData,0,length);
-			writeBlock(blockNumber, blockData);
-			if (numberOfDataBlocks > 1) {
-				// growing to a tree file
-				if (offset > 0 && (offset / BLOCK_SIZE) % 256 == 0) {
-					if (masterIndexBlockNumber == 0) {
-						masterIndexBlockNumber = findFreeBlock(bitmap);
-						setBlockUsed(bitmap, masterIndexBlockNumber);
-						blockCount++;
-					}
-					writeBlock(indexBlockNumber, indexBlockData);
-					indexBlockData = null;
-					indexBlockNumber = 0;
-				}
-				// new index block
-				if (indexBlockData == null) {	// sapling files
-					indexBlockNumber = findFreeBlock(bitmap);
-					indexBlockData = new byte[BLOCK_SIZE];
-					setBlockUsed(bitmap, indexBlockNumber);
-					blockCount++;
-					// This is only used for Tree files (but we always record it):
-					int position = (offset / (BLOCK_SIZE * 256));
-					byte low = (byte)(indexBlockNumber % 256);
-					byte high = (byte)(indexBlockNumber / 256);
-					masterIndexBlockData[position] = low;
-					masterIndexBlockData[position + 0x100] = high;
-				}
-				// record last block position in index block
-				int position = (offset / BLOCK_SIZE) % 256;
-				byte low = (byte)(blockNumber % 256);
-				byte high = (byte)(blockNumber / 256);
-				indexBlockData[position] = low;
-				indexBlockData[position + 0x100] = high;
-			}
-			offset+= BLOCK_SIZE;
-		}
-		AppleUtil.setWordValue(extendedKeyBlockData,0x103,numberOfDataBlocks); // Set the number of blocks used
-		AppleUtil.set3ByteValue(extendedKeyBlockData,0x105,	resourceLength); // Set the number of bytes used
-		if ((numberOfDataBlocks == 0) || (numberOfDataBlocks == 1)) {
-			extendedKeyBlockData[0x100] = 1; // Set the seedling ProDOS storage type
-			AppleUtil.setWordValue(extendedKeyBlockData,0x101,blockNumber); // Set the master block number
-		} else if (numberOfDataBlocks <= 256) {
-			writeBlock(indexBlockNumber, indexBlockData);
-			AppleUtil.setWordValue(extendedKeyBlockData,0x101,indexBlockNumber); // Set the master block number
-			extendedKeyBlockData[0x100] = 2; // Set the sapling ProDOS storage type
-		} else {
-			writeBlock(indexBlockNumber, indexBlockData);
-			writeBlock(masterIndexBlockNumber, masterIndexBlockData);
-			AppleUtil.setWordValue(extendedKeyBlockData,0x101,masterIndexBlockNumber); // Set the master block number
-			extendedKeyBlockData[0x100] = 3; // Set the tree ProDOS storage type
-		}
+		int blockCount = 1;
+		blockCount += writeFork(bitmap, dataFork, extendedKeyBlockData, DATA_FORK_ENTRY);
+		blockCount += writeFork(bitmap, resourceFork, extendedKeyBlockData, RESOURCE_FORK_ENTRY);
 		writeBlock(extendedKeyBlockNumber, extendedKeyBlockData);
 
+		fileEntry.setStorageType(0x05);
 		fileEntry.setKeyPointer(extendedKeyBlockNumber);
 		fileEntry.setBlocksUsed(blockCount);
-		fileEntry.setEofPosition(dataLength+resourceLength);
+		fileEntry.setEofPosition(BLOCK_SIZE);
 		fileEntry.setLastModificationDate(new Date());
 		writeVolumeBitMap(bitmap);
+	}
+
+	/**
+	 * Number of blocks (data and index blocks) a fork of the given length
+	 * uses.  An empty fork still uses one block.
+	 */
+	protected static int getForkBlockCount(int length) {
+		int numberOfDataBlocks = Math.max(1, (length + BLOCK_SIZE - 1) / BLOCK_SIZE);
+		if (numberOfDataBlocks == 1) {
+			return 1;
+		}
+		int numberOfIndexBlocks = (numberOfDataBlocks + 255) / 256;
+		if (numberOfDataBlocks > 256) {
+			numberOfIndexBlocks++;	// master index block
+		}
+		return numberOfDataBlocks + numberOfIndexBlocks;
+	}
+
+	/**
+	 * Write one fork as a seedling, sapling or tree and record its mini-entry
+	 * (storage type, key block, blocks used, EOF) at the given offset of the
+	 * extended key block.  Returns the number of blocks used.
+	 */
+	protected int writeFork(byte[] bitmap, byte[] data, byte[] extendedKeyBlock, int forkOffset)
+		throws DiskFullException {
+		int numberOfDataBlocks = Math.max(1, (data.length + BLOCK_SIZE - 1) / BLOCK_SIZE);
+		int blockCount = 0;
+		int storageType;
+		int keyBlock;
+		int masterIndexBlockNumber = 0;
+		byte[] masterIndexBlockData = new byte[BLOCK_SIZE];
+		if (numberOfDataBlocks > 256) {
+			masterIndexBlockNumber = findFreeBlock(bitmap);
+			setBlockUsed(bitmap, masterIndexBlockNumber);
+			blockCount++;
+		}
+		int indexBlockNumber = 0;
+		byte[] indexBlockData = null;
+		int firstDataBlock = 0;
+		for (int logical=0; logical<numberOfDataBlocks; logical++) {
+			if (numberOfDataBlocks > 1 && logical % 256 == 0) {
+				if (indexBlockData != null) {
+					writeBlock(indexBlockNumber, indexBlockData);
+				}
+				indexBlockNumber = findFreeBlock(bitmap);
+				setBlockUsed(bitmap, indexBlockNumber);
+				blockCount++;
+				indexBlockData = new byte[BLOCK_SIZE];
+				masterIndexBlockData[logical / 256] = (byte)(indexBlockNumber % 256);
+				masterIndexBlockData[logical / 256 + 0x100] = (byte)(indexBlockNumber / 256);
+			}
+			int blockNumber = findFreeBlock(bitmap);
+			setBlockUsed(bitmap, blockNumber);
+			blockCount++;
+			byte[] blockData = new byte[BLOCK_SIZE];
+			int offset = logical * BLOCK_SIZE;
+			int length = Math.max(0, Math.min(BLOCK_SIZE, data.length - offset));
+			System.arraycopy(data, offset, blockData, 0, length);
+			writeBlock(blockNumber, blockData);
+			if (indexBlockData != null) {
+				indexBlockData[logical % 256] = (byte)(blockNumber % 256);
+				indexBlockData[logical % 256 + 0x100] = (byte)(blockNumber / 256);
+			} else {
+				firstDataBlock = blockNumber;
+			}
+		}
+		if (numberOfDataBlocks == 1) {
+			storageType = 0x01;
+			keyBlock = firstDataBlock;
+		} else if (numberOfDataBlocks <= 256) {
+			writeBlock(indexBlockNumber, indexBlockData);
+			storageType = 0x02;
+			keyBlock = indexBlockNumber;
+		} else {
+			writeBlock(indexBlockNumber, indexBlockData);
+			writeBlock(masterIndexBlockNumber, masterIndexBlockData);
+			storageType = 0x03;
+			keyBlock = masterIndexBlockNumber;
+		}
+		extendedKeyBlock[forkOffset] = (byte) storageType;
+		AppleUtil.setWordValue(extendedKeyBlock, forkOffset + 1, keyBlock);
+		AppleUtil.setWordValue(extendedKeyBlock, forkOffset + 3, blockCount);
+		AppleUtil.set3ByteValue(extendedKeyBlock, forkOffset + 5, data.length);
+		return blockCount;
 	}
 	
 	/**
