@@ -548,9 +548,33 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 		case 0xfa:		// INT
 			return new IntegerBasicFileFilter();
 		case 0xc0:		// PNT
-			if (auxtype == 0x0001) {
+			if (auxtype == 0x0000) {		// Paintworks packed picture
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setMode(GraphicsFileFilter.MODE_SHR_PAINTWORKS);
+				return filter;
+			} else if (auxtype == 0x0001) {	// PackBytes super hires screen
 				GraphicsFileFilter filter = new GraphicsFileFilter();
 				filter.setMode(GraphicsFileFilter.MODE_SHR_16);
+				return filter;
+			} else if (auxtype == 0x0002) {	// Apple Preferred Format
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setMode(GraphicsFileFilter.MODE_SHR_APPLE_PREFERRED);
+				return filter;
+			} else if (auxtype == 0x0004) {	// Packed 3200 color picture
+				// No published source names $C0/$0004: Apple's file type list (FILETYPES.md)
+				// does not have it. It is read like $F1/$0004 below.
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setMode(GraphicsFileFilter.MODE_SHR_3200_PACKED);
+				return filter;
+			}
+			break;
+		case 0xf1:		// user type 1
+			// DreamGrafix saves a 3200 color picture packed with PackBytes ("3200 PackBytes")
+			// as $F1/$0004. $F1 is a user type, so only data that unpacks to exactly one
+			// 38,400 byte picture is shown as one.
+			if (auxtype == 0x0004 && GraphicsFileFilter.isPacked3200Picture(getFileData())) {
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setMode(GraphicsFileFilter.MODE_SHR_3200_PACKED);
 				return filter;
 			}
 			break;
@@ -580,7 +604,28 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 				filter.setMode(GraphicsFileFilter.MODE_DHR_COLOR);
 				return filter;
 			}
+			{
+				int mode = GraphicsFileFilter.suggestEightBitMode(auxtype, filesize);
+				if (mode != 0) {
+					GraphicsFileFilter filter = new GraphicsFileFilter();
+					filter.setMode(mode);
+					return filter;
+				}
+			}
 			// fall through to BinaryFileFilter...
+			break;
+		case 0xf8:		// user type; Print Shop GS uses it for its graphics
+			if (auxtype == 0xc313 || auxtype == 0xc323) {	// one color, color
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setMode(auxtype == 0xc313 ? GraphicsFileFilter.MODE_PRINT_SHOP
+						: GraphicsFileFilter.MODE_PRINT_SHOP_COLOR);
+				return filter;
+			}
+			if (GraphicsFileFilter.isPrintShopPart(auxtype)) {	// patterns, borders, panels...
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setPrintShopPart(auxtype);
+				return filter;
+			}
 			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...
