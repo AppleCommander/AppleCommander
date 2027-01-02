@@ -32,6 +32,7 @@ import io.github.applecommander.acx.base.ReusableCommandOptions;
 import io.github.applecommander.acx.converter.DataSizeConverter;
 import org.applecommander.device.*;
 import org.applecommander.image.NibbleImage;
+import org.applecommander.image.UniversalDiskImage;
 import org.applecommander.os.dos.OzdosAdapterStrategy;
 import org.applecommander.os.dos.UnidosAdapterStrategy;
 import org.applecommander.source.DataBufferSource;
@@ -77,18 +78,30 @@ public class CreateDiskCommand extends ReusableCommandOptions {
 
         // This allows a defaulted OrderType to be adjusted based on SystemType.
         OrderType actualOrderType = orderSelection.get().orElse(systemType.defaultOrderType());
+        // A 2IMG (.2mg/.2img) image is written with its header, in ProDOS block order.
+        boolean universalDiskImage = isUniversalDiskImageName(imageName);
+        if (universalDiskImage && actualOrderType != OrderType.PRODOS) {
+            if (orderSelection.get().isPresent()) {
+                OrderType requested = actualOrderType;
+                LOG.warning(() -> String.format("A 2IMG image is created in ProDOS order, not %s order.", requested));
+            }
+            actualOrderType = OrderType.PRODOS;
+        }
+        final OrderType orderType = actualOrderType;
 
         // Size is constrained in DOS and Pascal
         int correctedSize = systemType.validateSize(size);
     	
         LOG.info(() -> String.format("Creating %s image of type %s (%s).", 
-                DataSizeConverter.format(correctedSize), systemType, actualOrderType));
+                DataSizeConverter.format(correctedSize), systemType, orderType));
     	
-        Source source = DataBufferSource.create(correctedSize, imageName).get();
+        Source source = universalDiskImage
+                ? UniversalDiskImage.create(correctedSize, imageName)
+                : DataBufferSource.create(correctedSize, imageName).get();
         BlockDevice blockDevice = new ProdosOrderedBlockDevice(source, BlockDevice.STANDARD_BLOCK_SIZE);
     	FormattedDisk[] disks = switch (systemType) {
             case DOS -> {
-                TrackSectorDevice sectorDevice = switch (actualOrderType) {
+                TrackSectorDevice sectorDevice = switch (orderType) {
                     case DOS -> new OrderedTrackSectorDevice(source, SectorOrder.DOS);
                     case NIBBLE -> TrackSectorNibbleDevice.create(new NibbleImage(source), 16);
                     case PRODOS -> new BlockToTrackSectorAdapter(blockDevice, new ProdosBlockToTrackSectorAdapterStrategy());
@@ -112,6 +125,15 @@ public class CreateDiskCommand extends ReusableCommandOptions {
         return 0;
     }
     
+    /** True for the file names of 2IMG images (.2mg or .2img, optionally gzip-compressed). */
+    static boolean isUniversalDiskImageName(String name) {
+        String lower = name.toLowerCase();
+        if (lower.endsWith(".gz")) {
+            lower = lower.substring(0, lower.length() - 3);
+        }
+        return lower.endsWith(".2mg") || lower.endsWith(".2img");
+    }
+
     private static class SystemSelection {
         private SystemType systemType;
         

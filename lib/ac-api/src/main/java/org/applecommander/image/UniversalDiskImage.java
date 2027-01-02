@@ -169,6 +169,12 @@ public class UniversalDiskImage implements Source {
         source.hasChanged(hasChanged);
     }
 
+    /// The whole image: the 2IMG header, the disk data and any comment or creator data.
+    /// [#readAllBytes()] is the disk data only.
+    public DataBuffer readContainerBytes() {
+        return source.readAllBytes();
+    }
+
     @Override
     public void save() throws IOException {
         source.save();

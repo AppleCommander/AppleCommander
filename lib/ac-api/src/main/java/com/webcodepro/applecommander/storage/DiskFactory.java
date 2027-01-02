@@ -121,7 +121,15 @@ public interface DiskFactory {
             }
             public BlockDeviceBuilder include800K() {
                 if (ctx.source.isApproxEQ(DiskConstants.APPLE_800KB_DISK)) {
-                    devices.add(new ProdosOrderedBlockDevice(ctx.source, BlockDevice.STANDARD_BLOCK_SIZE));
+                    if (ctx.source.is(Hint.DOS_SECTOR_ORDER)) {
+                        // A 2IMG header may say an 800K image is in DOS sector order (200 tracks of 16 sectors)
+                        TrackSectorDevice doDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.DOS);
+                        TrackSectorDevice poDevice = SkewedTrackSectorDevice.dosToPascalSkew(doDevice);
+                        devices.add(new TrackSectorToBlockAdapter(poDevice, TrackSectorToBlockAdapter.BlockStyle.PRODOS));
+                    }
+                    else {
+                        devices.add(new ProdosOrderedBlockDevice(ctx.source, BlockDevice.STANDARD_BLOCK_SIZE));
+                    }
                 }
                 return this;
             }
