@@ -63,6 +63,9 @@ public class AppleSingleFileFilter implements FileFilter {
 		builder.creationDate(prodos.getCreationDate().toInstant());
 		builder.fileType(prodos.getFiletypeByte());
 		builder.modificationDate(prodos.getLastModificationDate().toInstant());
+		if (prodos.isExtendedFile()) {
+			builder.resourceFork(prodos.getResourceForkData());
+		}
 	}
 	protected void handleDOS(AppleSingle.Builder builder, DosFileEntry dos) {
 		switch (dos.getFiletype()) {
