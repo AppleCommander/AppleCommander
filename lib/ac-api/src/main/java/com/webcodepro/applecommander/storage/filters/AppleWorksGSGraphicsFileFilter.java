@@ -61,8 +61,13 @@ import java.util.TreeSet;
  * Apple published no layout for this file type. This layout, the palette numbering and the
  * drawing rules were worked out from documents AppleWorks GS 1.1 drew and saved. The 640-mode
  * color rule, pen modes and the region format follow the Apple IIGS Toolbox Reference
- * (QuickDraw II). Objects are drawn only where they fall on the canvas. Text is drawn in a
- * stand-in font: the IIgs fonts are not part of the file.
+ * (QuickDraw II). Objects are drawn only where they fall on the canvas.
+ * <p>
+ * Text names a QuickDraw II font (family number, style, point size), but the IIgs fonts are
+ * not part of the file. When the caller supplies them ({@link #setFonts}) and one has the
+ * family and the exact size, the letters are drawn from its glyph bitmaps, with the styles the
+ * font does not hold itself drawn the way QuickDraw II is understood to draw them (see
+ * {@code fontText}). Otherwise they are drawn in a stand-in font.
  */
 public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 	private static final int COLOR_TABLE = 0x38;
@@ -75,6 +80,20 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 	private static final int MAXIMUM_SIZE = 4096;	// pixels across or down; documents are page-sized
 
 	private static final AppleImage referenceImage = AppleImage.create(1, 1);
+
+	private IigsFontLibrary fonts;
+
+	public AppleWorksGSGraphicsFileFilter() {
+	}
+
+	public AppleWorksGSGraphicsFileFilter(IigsFontLibrary fonts) {
+		this.fonts = fonts;
+	}
+
+	/** The fonts text is drawn with when one matches; null (the default) for the stand-in font. */
+	public void setFonts(IigsFontLibrary fonts) {
+		this.fonts = fonts;
+	}
 
 	/** One object as read from the file. */
 	record Shape(int kind, int top, int left, int bottom, int right, int pen, int fill, int penHeight,
@@ -89,7 +108,7 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 	public byte[] filter(FileEntry fileEntry) {
 		Canvas canvas;
 		try {
-			canvas = render(read(fileEntry.getFileData()));
+			canvas = render(read(fileEntry.getFileData()), fonts);
 		} catch (IllegalArgumentException | IndexOutOfBoundsException e) {
 			// Not a layout this reader knows: show the bytes instead.
 			return new BinaryFileFilter().filter(fileEntry);
@@ -191,12 +210,18 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 
 	/** Draws the document, back to front, on a white page of at least 640 by 200 pixels. */
 	static Canvas render(Document document) {
+		return render(document, null);
+	}
+
+	/** Draws the document; text uses a font from the library when one matches. */
+	static Canvas render(Document document, IigsFontLibrary fonts) {
 		int width = 640, height = 200;
 		for (Shape shape : document.objects()) {
 			width = Math.max(width, shape.right());
 			height = Math.max(height, shape.bottom());
 		}
 		Canvas canvas = new Canvas(Math.min(width, MAXIMUM_SIZE), Math.min(height, MAXIMUM_SIZE), document.colors());
+		canvas.fonts = fonts;
 		for (Shape shape : document.objects()) {
 			canvas.draw(shape);
 		}
@@ -225,6 +250,7 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 		final int width, height;
 		final byte[] pixels;
 		private final int[] colors;
+		private IigsFontLibrary fonts;
 
 		Canvas(int width, int height, int[] colors) {
 			this.width = width;
@@ -405,7 +431,8 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 		}
 
 		/**
-		 * The box in the fill color, then the letters in the pen color, in a stand-in font. Each
+		 * The box in the fill color, then the letters in the pen color: in the IIgs font the
+		 * text names when the library has it, else in a stand-in font. For the stand-in, each
 		 * line of the picture is shown twice, so the letters are drawn at twice the height and
 		 * every two of their rows become one line.
 		 */
@@ -419,6 +446,7 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 			for (int y = visibleTop; y < visibleBottom; y++) {
 				for (int x = visibleLeft; x < visibleRight; x++) plot(x, y, o.fill());
 			}
+			if (fontText(o, data)) return;
 			String text = AppleWorksGSSpreadSheetFileFilter.text(data, 7, data.length - 7);
 			String[] lines = text.replace('\r', '\n').split("\n");
 			int size = Math.max(6, data[3] & 0xff);
@@ -453,6 +481,105 @@ public class AppleWorksGSGraphicsFileFilter implements FileFilter {
 					if (dot) plot(visibleLeft + x, visibleTop + y, pen);
 				}
 			}
+		}
+
+		/**
+		 * Draws the text from a QuickDraw II font's glyph bitmaps, when the library has the font
+		 * (family word at 0, style byte at 2, size byte at 3). Each line ($0D) starts at the box's
+		 * left edge; the first baseline is the font's leading plus its ascent below the box's top,
+		 * as in bitmaps AppleWorks GS 1.1 drew of its own text objects, and lines are
+		 * ascent + descent + leading apart. Letters are clipped to the box and the canvas. A
+		 * character the font lacks gets its missing-symbol glyph.
+		 * <p>
+		 * Style bits the chosen font does not hold itself are drawn as QuickDraw II is understood
+		 * to draw them:
+		 * bold draws each glyph again one pixel to the right; italic shifts each glyph row one
+		 * pixel right for every two rows above the baseline (left below it); underline is a line
+		 * across the whole advance on the second row below the baseline (the first when the
+		 * font's descent is a single row; it does not skip descenders); outline draws the pixels around the letters and leaves the letters
+		 * blank; shadow is the outline thickened one pixel right and down. Each character's
+		 * advance grows by 1 for bold, 1 for outline and 2 for shadow.
+		 * @return false, drawing nothing, when there is no library or no matching font
+		 */
+		private boolean fontText(Shape o, byte[] data) {
+			if (fonts == null) return false;
+			int style = data[2] & 0x1f, size = data[3] & 0xff;
+			IigsFontFileFilter.IigsFont font = fonts.find(AppleWorksGSSpreadSheetFileFilter.word(data, 0), size, style).orElse(null);
+			if (font == null) return false;
+			int drawn = style & ~font.style();
+			boolean bold = (drawn & 1) != 0, italic = (drawn & 2) != 0, underline = (drawn & 4) != 0;
+			boolean outline = (drawn & 8) != 0, shadow = (drawn & 16) != 0;
+			int extra = (bold ? 1 : 0) + (shadow ? 2 : outline ? 1 : 0);
+			int boxWidth = Math.max(1, o.right() - o.left()), boxHeight = Math.max(1, o.bottom() - o.top());
+			// Only the part of the box on the canvas is drawn; the mask covers that part (in box
+			// coordinates, from firstX and firstY) and a margin around it, as letters just outside
+			// can outline pixels inside.
+			final int margin = 2;
+			int firstX = Math.max(0, -o.left()), lastX = Math.min(boxWidth, width - o.left());
+			int firstY = Math.max(0, -o.top()), lastY = Math.min(boxHeight, height - o.top());
+			if (lastX <= firstX || lastY <= firstY) return true;
+			int maskWidth = lastX - firstX + 2 * margin, maskHeight = lastY - firstY + 2 * margin;
+			int maskLeft = firstX - margin, maskTop = firstY - margin;
+			boolean[] mask = new boolean[maskWidth * maskHeight];
+			int lineHeight = Math.max(1, font.lineHeight());
+			int lineTop = font.leading();
+			int pen = 0;
+			for (int i = 7; i <= data.length && lineTop < lastY + margin; i++) {
+				int code = i < data.length ? data[i] & 0xff : 0x0d;
+				if (code == 0x0d || code == 0x0a) {
+					if (underline) {
+						int y = lineTop + font.ascent() + (font.descent() >= 2 ? 1 : 0);
+						for (int x = 0; x < pen; x++) set(mask, maskWidth, maskHeight, x - maskLeft, y - maskTop);
+					}
+					lineTop += lineHeight;
+					pen = 0;
+					continue;
+				}
+				int glyphX = pen + font.origin(code);
+				for (int gy = 0; gy < font.fRectHeight(); gy++) {
+					int shift = italic ? Math.floorDiv(font.ascent() - 1 - gy, 2) : 0;
+					for (int gx = 0; gx < font.imageWidth(code); gx++) {
+						if (!font.pixel(code, gx, gy)) continue;
+						int x = glyphX + gx + shift - maskLeft, y = lineTop + gy - maskTop;
+						set(mask, maskWidth, maskHeight, x, y);
+						if (bold) set(mask, maskWidth, maskHeight, x + 1, y);
+					}
+				}
+				pen += font.advance(code) + extra;
+			}
+			if (outline || shadow) {
+				boolean[] around = new boolean[mask.length];
+				for (int y = 0; y < maskHeight; y++) {
+					for (int x = 0; x < maskWidth; x++) {
+						if (mask[y * maskWidth + x]) continue;
+						around[y * maskWidth + x] = near(mask, maskWidth, maskHeight, x, y)
+								|| (shadow && near(mask, maskWidth, maskHeight, x - 1, y - 1));
+					}
+				}
+				mask = around;
+			}
+			int color = o.pen() == 0 ? 1 : o.pen();
+			for (int y = firstY; y < lastY; y++) {
+				for (int x = firstX; x < lastX; x++) {
+					if (mask[(y - maskTop) * maskWidth + x - maskLeft]) plot(o.left() + x, o.top() + y, color);
+				}
+			}
+			return true;
+		}
+
+		private static void set(boolean[] mask, int maskWidth, int maskHeight, int x, int y) {
+			if (x >= 0 && y >= 0 && x < maskWidth && y < maskHeight) mask[y * maskWidth + x] = true;
+		}
+
+		/** True when the mask has a pixel at or next to (x, y), diagonals included. */
+		private static boolean near(boolean[] mask, int maskWidth, int maskHeight, int x, int y) {
+			for (int dy = -1; dy <= 1; dy++) {
+				for (int dx = -1; dx <= 1; dx++) {
+					int nx = x + dx, ny = y + dy;
+					if (nx >= 0 && ny >= 0 && nx < maskWidth && ny < maskHeight && mask[ny * maskWidth + nx]) return true;
+				}
+			}
+			return false;
 		}
 	}
 

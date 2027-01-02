@@ -21,7 +21,12 @@ package io.github.applecommander.acx.command;
 
 import com.webcodepro.applecommander.storage.FileEntry;
 import com.webcodepro.applecommander.storage.FileFilter;
+import com.webcodepro.applecommander.storage.FormattedDisk;
+import com.webcodepro.applecommander.storage.filters.AppleWorksGSGraphicsFileFilter;
+import com.webcodepro.applecommander.storage.filters.AppleWorksGSPageLayoutFileFilter;
 import com.webcodepro.applecommander.storage.filters.BinaryFileFilter;
+import com.webcodepro.applecommander.storage.filters.IigsFontFileFilter;
+import com.webcodepro.applecommander.storage.filters.IigsFontLibrary;
 import com.webcodepro.applecommander.storage.filters.IigsSoundFileFilter;
 import com.webcodepro.applecommander.storage.filters.HexDumpFileFilter;
 import com.webcodepro.applecommander.util.filestreamer.FileStreamer;
@@ -29,18 +34,22 @@ import com.webcodepro.applecommander.util.filestreamer.FileTuple;
 import com.webcodepro.applecommander.util.filestreamer.TypeOfFile;
 import io.github.applecommander.acx.ExportMethod;
 import io.github.applecommander.acx.base.ReadOnlyDiskImageCommandOptions;
+import io.github.applecommander.acx.converter.DiskConverter;
 import io.github.applecommander.acx.converter.ExportMethodConverter;
 import io.github.applecommander.acx.converter.ExportMethodConverter.ExportMethodCandidates;
 import picocli.CommandLine.*;
 import picocli.CommandLine.Model.CommandSpec;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 @Command(name = "export", description = "Export file(s) from a disk image.",
         aliases = { "x", "get" })
@@ -64,6 +73,12 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
                 + IigsSoundFileFilter.DEFAULT_SAMPLE_RATE + ").")
     private Integer sampleRate;
 
+    @Option(names = { "--fonts" }, paramLabel = "<disk|folder|file>",
+            description = "IIgs fonts to draw AppleWorks GS graphics and page layout picture text with:"
+                + " a disk image (its $C8 font files),"
+                + " a host folder of font files, or one font file. May be repeated.")
+    private List<Path> fontSources;
+
     @Parameters(arity = "*", description = "File glob(s) to extract (default = '*') - be cautious of quoting!")
     private List<String> globs = Arrays.asList("*");
 
@@ -81,6 +96,13 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
                 || sampleRate > IigsSoundFileFilter.MAXIMUM_SAMPLE_RATE)) {
             errors.add(String.format("--sample-rate must be from %d to %d",
                     IigsSoundFileFilter.MINIMUM_SAMPLE_RATE, IigsSoundFileFilter.MAXIMUM_SAMPLE_RATE));
+        }
+        if (fontSources != null) {
+            for (Path path : fontSources) {
+                if (!Files.exists(path)) {
+                    errors.add(String.format("--fonts '%s' not found", path));
+                }
+            }
         }
         if (!errors.isEmpty()) {
             throw new ParameterException(spec.commandLine(), String.join(", ", errors));
@@ -101,6 +123,21 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
                 return ff;
             };
         }
+        if (fontSources != null) {
+            // The fonts apply to every AppleWorks GS graphics and page layout filter chosen,
+            // suggested or by method (a page layout uses them only when drawn as a picture).
+            IigsFontLibrary fonts = loadFonts(fontSources);
+            Function<FileEntry,FileFilter> chosen = extraction.extractFunction;
+            extraction.extractFunction = entry -> {
+                FileFilter ff = chosen.apply(entry);
+                if (ff instanceof AppleWorksGSGraphicsFileFilter graphics) {
+                    graphics.setFonts(fonts);
+                } else if (ff instanceof AppleWorksGSPageLayoutFileFilter layout) {
+                    layout.setFonts(fonts);
+                }
+                return ff;
+            };
+        }
         
         Consumer<FileTuple> fileHandler = 
                 (outputFile == null) ? this::writeToStdout : this::writeToOutput;
@@ -116,6 +153,43 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
         return 0;
     }
     
+    /**
+     * Reads the fonts: every $C8 font file on a disk image, every font file in a host folder
+     * (and its subfolders), or one host font file. Files that are not fonts are skipped.
+     */
+    static IigsFontLibrary loadFonts(List<Path> sources) throws IOException {
+        IigsFontLibrary fonts = new IigsFontLibrary();
+        for (Path path : sources) {
+            int before = fonts.size();
+            if (Files.isDirectory(path)) {
+                try (Stream<Path> files = Files.walk(path, 8)) {
+                    for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile)::iterator) {
+                        addFontFile(fonts, file);
+                    }
+                }
+            } else if (!addFontFile(fonts, path)) {
+                List<FormattedDisk> disks;
+                try {
+                    disks = new DiskConverter().convert(path.toString());
+                } catch (RuntimeException e) {
+                    disks = List.of();
+                }
+                disks.forEach(fonts::addAll);
+            }
+            int added = fonts.size() - before;
+            if (added == 0) {
+                LOG.warning(String.format("No IIgs fonts found in '%s'", path));
+            } else {
+                LOG.info(String.format("%d IIgs fonts read from '%s'", added, path));
+            }
+        }
+        return fonts;
+    }
+
+    private static boolean addFontFile(IigsFontLibrary fonts, Path file) throws IOException {
+        return Files.size(file) <= IigsFontFileFilter.MAXIMUM_SIZE && fonts.add(Files.readAllBytes(file));
+    }
+
     public boolean hasFiles() {
         return globs != null && globs.size() > 1;
     }
