@@ -50,7 +50,7 @@ public record ProdosAttributes(String name, int access, int fileType, int auxTyp
     }
 
     public static ProdosAttributes from(AppleSingle appleSingle) {
-        ProdosAttributes.Builder builder = ProdosAttributes.builder().name("NEWFILE").BIN(0x0000);
+        ProdosAttributes.Builder builder = ProdosAttributes.builder().name("NEWFILE").BIN(0x0000).unlocked();
         if (appleSingle.getRealName() != null) {
             builder.name(appleSingle.getRealName());
         }
@@ -63,7 +63,7 @@ public record ProdosAttributes(String name, int access, int fileType, int auxTyp
             ProdosFileInfo prodosFileInfo = appleSingle.getProdosFileInfo();
             builder.auxType(prodosFileInfo.getAuxType());
             builder.fileType(prodosFileInfo.getFileType());
-            builder.locked((prodosFileInfo.getAccess() & 0xe3) == 0xe3);
+            builder.access(prodosFileInfo.getAccess());
         }
         if (appleSingle.getDataFork() != null) {
             builder.dataFork(appleSingle.getDataFork());

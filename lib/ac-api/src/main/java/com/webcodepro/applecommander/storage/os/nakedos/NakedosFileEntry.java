@@ -139,10 +139,10 @@ public class NakedosFileEntry implements FileEntry {
 	}
 
 	/**
-	 * Delete this file (unimplemented).
+	 * Deleting is not supported; the disk says so through canDeleteFile.
 	 */
 	public void delete() {
-		// TODO Auto-generated method stub
+		throw new UnsupportedOperationException("Deleting a file is not supported on NakedOS disks here.");
 	}
 
 	/**

@@ -29,7 +29,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Partial clone of the DiskHelperTest the exercise and verify the DiskFileStoreAdapter.
@@ -50,6 +52,17 @@ public class DiskFileStoreTest {
     public void testLoadMaster() throws DiskException {
         List<FileStore> fileStores = showDirectory("MASTER.DSK");
         assertCanReadFiles(fileStores);
+    }
+
+    /// DOS 3.3 files take their content type from the ProDOS type they map to, so the
+    /// desktop apps give them viewers (an Applesoft "A" file is a BASIC listing).
+    @Test
+    public void dosFilesHaveContentTypes() throws DiskException {
+        List<FileStore> fileStores = showDirectory("MASTER.DSK");
+        List<FileEntry> files = fileStores.getFirst().getRootDirectory().getFiles();
+        FileEntry hello = files.stream().filter(f -> f.getName().trim().equals("HELLO")).findFirst().orElseThrow();
+        assertEquals(org.applecommander.filestore.ContentType.APPLESOFT, hello.getContentType());
+        assertTrue(files.stream().allMatch(f -> f.getContentType() != null));
     }
 
     @Test

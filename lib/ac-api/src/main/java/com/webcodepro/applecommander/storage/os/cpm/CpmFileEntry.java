@@ -439,7 +439,7 @@ public class CpmFileEntry implements FileEntry {
 	 * @see com.webcodepro.applecommander.storage.FileEntry#setFileData(byte[])
 	 */
 	public void setFileData(byte[] data) {
-		// TODO CP/M format disks don't save data...
+		throw new UnsupportedOperationException("Writing a file is not supported on CP/M disks here.");
 	}
 
 	/**
