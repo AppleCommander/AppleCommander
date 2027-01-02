@@ -51,5 +51,10 @@ public class ShrinkitFileStoreFactory implements FileStoreFactory {
                 ctx.fileStores.add(new ShrinkitFileStore(archiveSource));
             });
         }
+        else {
+            // A self-extracting archive (.sea): the archive follows a GS/OS load file.
+            EmbeddedNufxArchive.extract(ctx.source)
+                    .ifPresent(archiveSource -> ctx.fileStores.add(new ShrinkitFileStore(archiveSource)));
+        }
     }
 }
