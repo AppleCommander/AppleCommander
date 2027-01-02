@@ -36,6 +36,7 @@ public enum ExportMethod {
     APPLEWORKS_SPREADSHEET(ignored -> new AppleWorksSpreadSheetFileFilter(), "asp"),
     APPLEWORKS_WORDPROCESSOR(ignored -> new AppleWorksWordProcessorFileFilter(), "awp"),
     APPLEWORKS_GS_WORDPROCESSOR(ignored -> new AppleWorksGSWordProcessorFileFilter(), "awgs", "gwp"),
+    APPLEWORKS_GS_RTF(ignored -> new AppleWorksGSRtfFileFilter(), "awgs-rtf", "gwp-rtf"),
     ASSEMBLY_SOURCE(ignored -> new AssemblySourceFileFilter(), "asm", "assembly"),
     BINARY(ignored -> new BinaryFileFilter(), "bin", "binary"),
     BUSINESS_BASIC(ignored -> new BusinessBASICFileFilter(), "bbas", "business-basic"),
@@ -46,6 +47,7 @@ public enum ExportMethod {
     INTEGER_BASIC(ignored -> new IntegerBasicFileFilter(), "int", "integer"),
     PASCAL_TEXT(ignored -> new PascalTextFileFilter(), "ptext", "pascal-text"),
     RAW(ignored -> new RawFileFilter(), "raw"),
+    TEACH_RTF(ignored -> new TeachRtfFileFilter(), "teach-rtf"),
     TEACH(ignored -> new TeachFileFilter(), "teach"),
     WORDPERFECT(ignored -> new WordPerfectFileFilter(), "wordperfect", "wp"),
     TEXT(ignored -> new TextFileFilter(), "text");

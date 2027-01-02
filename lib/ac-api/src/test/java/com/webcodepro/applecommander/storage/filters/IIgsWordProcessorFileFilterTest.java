@@ -104,13 +104,12 @@ public class IIgsWordProcessorFileFilterTest {
 	}
 
 	@Test
-	public void teachWithResourceForkDoesNotThrow() throws Exception {
+	public void teachWithResourceForkShowsDataFork() throws Exception {
 		byte[] teach = { 'H', 'e', 'l', 'l', 'o', 0x0d };
 		ProdosFileEntry entry = store(0x5445, teach);
 		entry.setFileData(teach, new byte[] { 0, 0, 0, 0 });
-		entry.setStorageType(0x05);		// GS/OS extended file
-		String text = text(entry.getSuggestedFilter().filter(entry));
-		assertTrue(text.startsWith("[The text could not be read: "), text);
+		assertNotNull(entry.getResourceForkData());		// a GS/OS extended file
+		assertEquals("Hello\n", text(entry.getSuggestedFilter().filter(entry)));
 	}
 
 	@Test
