@@ -36,7 +36,6 @@ public class WordPerfectConverter implements WordProcessorConverter {
             Map.entry(0xc8, 8),     // Set page number column positions
             Map.entry(0xc9, 42),    // Set tabs
             Map.entry(0xca, 3),     // Conditional end of page
-            Map.entry(0xcc, 4),     // Set temporary margin (indent)
             Map.entry(0xcd, 3),     // End of temporary margin
             Map.entry(0xce, 4),     // Set top margin
             Map.entry(0xcf, 3),     // Suppress page characteristics
@@ -60,9 +59,15 @@ public class WordPerfectConverter implements WordProcessorConverter {
         this.data = fileEntry.getDataFork();
     }
 
+    /// Convert the given data fork (used by the text filter, which reads the file itself).
+    public WordPerfectConverter(DataBuffer data) {
+        this.data = data;
+    }
+
     /// Convert the document using the given event handler callback.
     @Override
-    public void convert(EventHandler handler) {
+    public void convert(EventHandler events) {
+        LineTracker handler = new LineTracker(events);
         handler.name("WordPerfect");
         data.position(0);
         while (data.hasRemaining()) {
@@ -74,23 +79,21 @@ public class WordPerfectConverter implements WordProcessorConverter {
             int ch = data.readUnsignedByte();
             switch (ch) {
                 case 0xc3 -> {
-                    // Center the following text
-                    handler.text("\n");
+                    // Center the following text, up to $83, as a line of its own
+                    handler.startLine();
                     handler.control(Control.ALIGN_CENTER);
                     data.readBuffer(4); // we ignore the settings
                     processTextUntil(handler, data, c -> c == 0x83);
-                    handler.text("\n");
-                    handler.control(Control.ALIGN_LEFT);
+                    endAlignedLine(handler, 0x83);
                 }
                 case 0xc4 -> {
-                    // Align or flush right
+                    // Align or flush right, up to $84, as a line of its own
                     // A bit made up; the 0x0a is hard-right but the others are based on tab stops
-                    handler.text("\n");
+                    handler.startLine();
                     handler.control(data.readUnsignedByte() == 0x0a ? Control.ALIGN_RIGHT : Control.ALIGN_CENTER);
                     data.readBuffer(3);
                     processTextUntil(handler, data, c -> c == 0x84);
-                    handler.text("\n");
-                    handler.control(Control.ALIGN_LEFT);
+                    endAlignedLine(handler, 0x84);
                 }
                 case 0xc7 -> {
                     // Set page number
@@ -110,7 +113,7 @@ public class WordPerfectConverter implements WordProcessorConverter {
                     else {
                         handler.font(FontFamily.DEFAULT_MONOSPACE);
                     }
-                    handler.control(Control.FONT_SIZE, 72/newPitch);
+                    if (newPitch != 0) handler.control(Control.FONT_SIZE, 72/newPitch);
                     data.readUnsignedShort();   // skip new font and 0xcb
                 }
                 case 0xd1 -> {
@@ -121,6 +124,7 @@ public class WordPerfectConverter implements WordProcessorConverter {
                     DataBuffer buffer = captureUntil(data, 0xff);
                     data.readUnsignedByte();    // ignore number of half-lines
                     int def = data.readUnsignedByte();
+                    skipClosingCode(0xd1);
                     if ((def & 0x02) == 0) {    // 0 = Header A, 1 = Header B
                         handler.section(DocumentSection.HEADER);
                     }
@@ -129,6 +133,27 @@ public class WordPerfectConverter implements WordProcessorConverter {
                     }
                     processTextUntil(handler, buffer, c -> c == 0xff);
                     handler.section(DocumentSection.BODY);
+                    handler.restoreLine();
+                }
+                case 0xcc -> {
+                    // Set temporary margin (the Indent key): the text after it starts at a new
+                    // margin, which plain text shows as a tab
+                    data.readBuffer(3);
+                    handler.text("\t");
+                }
+                case 0xd2 -> {
+                    // Footnote: $01, number, $FF, two margin bytes, the note text, $D2.
+                    // There is no footnote section, so the note is given in brackets where it is.
+                    if (data.remainingBytes() > 5 && data.getUnsignedByte(data.position() + 2) == 0xff) {
+                        data.readBuffer(5);
+                        handler.text("[");
+                        processTextUntil(handler, data, c -> c == 0xd2);
+                        handler.text("]");
+                        if (data.hasRemaining()) data.readUnsignedByte();
+                    }
+                    else {
+                        while (data.hasRemaining() && data.readUnsignedByte() != 0xd2) { }
+                    }
                 }
                 // Note: a "readBuffer" of a length just ignores the command and it's data (length - 1)
                 default -> {
@@ -157,10 +182,11 @@ public class WordPerfectConverter implements WordProcessorConverter {
             if (ch < 0x20) {
                 switch (ch) {
                     case 0x09 -> sb.append("\t");
-                    // Skipping the "soft" new line
                     case 0x0a -> sb.append("\n");
-                    // Skipping the "soft" new page
+                    // The "soft" new line and new page stand for the space where a line wrapped
+                    case 0x0b, 0x0d -> sb.append(" ");
                     case 0x0c -> {
+                        sb.append("\n");
                         flush(handler, sb);
                         handler.control(Control.PAGE_BREAK);
                     }
@@ -170,19 +196,10 @@ public class WordPerfectConverter implements WordProcessorConverter {
             } else {
                 flush(handler, sb);
                 switch (ch) {
-                    // Single byte commands
-                    case 0x81 -> {
-                        handler.text("\n");
-                        handler.control(WordProcessorConverter.Control.ALIGN_RIGHT);
-                    }
-                    case 0x82, 0x83, 0x84 -> {
-                        handler.text("\n");
-                        handler.control(WordProcessorConverter.Control.ALIGN_LEFT);
-                    }
-                    case 0x86 -> {
-                        handler.text("\n");
-                        handler.control(WordProcessorConverter.Control.ALIGN_CENTER);
-                    }
+                    // Single byte commands; they change the alignment but do not end the line
+                    case 0x81 -> handler.control(WordProcessorConverter.Control.ALIGN_RIGHT);
+                    case 0x82, 0x83, 0x84 -> handler.control(WordProcessorConverter.Control.ALIGN_LEFT);
+                    case 0x86 -> handler.control(WordProcessorConverter.Control.ALIGN_CENTER);
                     case 0x8c -> {
                         handler.text("\n");
                         handler.control(WordProcessorConverter.Control.PAGE_BREAK);
@@ -192,18 +209,79 @@ public class WordPerfectConverter implements WordProcessorConverter {
                     case 0x9c -> handler.control(WordProcessorConverter.Control.END_BOLD);
                     case 0x9d -> handler.control(WordProcessorConverter.Control.BEGIN_BOLD);
                     case 0xa0 -> handler.control(WordProcessorConverter.Control.NONBREAKING_SPACE);
-                    case 0xa9, 0xac -> handler.text("-");
-                    case 0xaa, 0xad -> handler.text("-\n");
-                    case 0xab, 0xae -> {
-                        handler.text("-");
-                        handler.control(WordProcessorConverter.Control.PAGE_BREAK);
-                    }
+                    // Hard hyphen, also at the end of a line or page, where the break is soft
+                    case 0xa9, 0xaa, 0xab -> handler.text("-");
+                    // Soft hyphens (0xac, and 0xad or 0xae where a line or page wrapped) are not
+                    // printed once the text is wrapped again, so they give no text
+                    case 0xac, 0xad, 0xae -> { }
                     case 0xbc -> handler.control(WordProcessorConverter.Control.BEGIN_SUPERSCRIPT);
                     case 0xbd -> handler.control(WordProcessorConverter.Control.BEGIN_SUBSCRIPT);
                 }
             }
         }
         flush(handler, sb);
+    }
+
+    /// End a centered or aligned line: read its end code and the hard return after it, if
+    /// any, then end the line once and go back to left alignment.
+    private void endAlignedLine(EventHandler handler, int endCode) {
+        if (data.hasRemaining() && data.peekUnsignedByte() == endCode) data.readUnsignedByte();
+        if (data.hasRemaining() && data.peekUnsignedByte() == 0x0a) data.readUnsignedByte();
+        handler.text("\n");
+        handler.control(Control.ALIGN_LEFT);
+    }
+
+    /// A multibyte command ends by repeating its code. Skip that closing code when it is
+    /// there, but not when it is the start of the next command of the same kind, whose
+    /// fourth and fifth bytes are $FF $FF.
+    private void skipClosingCode(int code) {
+        int at = data.position();
+        if (at >= data.limit() || data.getUnsignedByte(at) != code) return;
+        boolean nextCommand = at + 4 < data.limit()
+                && data.getUnsignedByte(at + 3) == 0xff && data.getUnsignedByte(at + 4) == 0xff;
+        if (!nextCommand) data.readUnsignedByte();
+    }
+
+    /// Passes events on, and remembers whether the body text so far ends with a new line,
+    /// so a centered line starts a new line only when it is needed.
+    private static final class LineTracker implements EventHandler {
+        private final EventHandler handler;
+        private boolean atLineStart = true;
+        private boolean bodyAtLineStart = true;
+
+        LineTracker(EventHandler handler) {
+            this.handler = handler;
+        }
+        /// End the current line unless it is empty.
+        void startLine() {
+            if (!atLineStart) text("\n");
+        }
+        /// Back in the body after a header or footer: the body's line state applies again.
+        void restoreLine() {
+            atLineStart = bodyAtLineStart;
+        }
+        @Override
+        public void name(String name) {
+            handler.name(name);
+        }
+        @Override
+        public void text(String text) {
+            if (!text.isEmpty()) atLineStart = text.endsWith("\n");
+            handler.text(text);
+        }
+        @Override
+        public void control(Control control, int... args) {
+            handler.control(control, args);
+        }
+        @Override
+        public void section(DocumentSection documentSection) {
+            if (documentSection != DocumentSection.BODY) bodyAtLineStart = atLineStart;
+            handler.section(documentSection);
+        }
+        @Override
+        public void font(FontFamily fontFamily) {
+            handler.font(fontFamily);
+        }
     }
 
     /// Shared buffer flush code.
@@ -220,6 +298,6 @@ public class WordPerfectConverter implements WordProcessorConverter {
             data.readUnsignedByte();
         }
         data.readUnsignedByte();
-        return data.slice(start, data.position());
+        return data.slice(start, data.position() - start);
     }
 }
