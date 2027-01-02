@@ -335,12 +335,15 @@ public class DosFileEntry implements FileEntry {
 		}
 		byte[] rawdata = disk.getFileData(this);
 		byte[] filedata;
-		if (isBinaryFile() && rawdata.length >= 2) {
-			int length = AppleUtil.getWordValue(rawdata, 2);
+		// The length in the file's header is not trusted beyond the sectors actually read:
+		// a damaged file can claim more than it has.
+		if (isBinaryFile() && rawdata.length >= 4) {
+			int length = Math.min(AppleUtil.getWordValue(rawdata, 2), rawdata.length - 4);
 			filedata = new byte[length];
 			System.arraycopy(rawdata, 4, filedata, 0, length);
 		} else if ((isApplesoftBasicFile() || isIntegerBasicFile()) && rawdata.length >= 4) {
-			filedata = new byte[getSize()];
+			int length = Math.min(AppleUtil.getWordValue(rawdata, 0), rawdata.length - 2);
+			filedata = new byte[length];
 			System.arraycopy(rawdata, 2, filedata, 0, filedata.length);
 		} else {
 			filedata = rawdata;

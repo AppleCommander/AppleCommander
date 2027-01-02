@@ -492,21 +492,26 @@ public class DosFormatDisk extends FormattedDisk {
 			// track for T/S is whacked; we don't know if the old byte is valid or not, so not trying
 			return new byte[0];
 		}
-		// Size is calculated by sectors used - not actual size - as size varies
-		// on filetype, etc.
+		// The sector count in the catalog entry limits how much is read, but it is not trusted
+		// for the size: damaged or nonstandard catalogs often hold a bogus count. The data is
+		// what the track/sector lists name, read until a list ends, loops back on itself, or
+		// names a track and sector that is not on the disk.
 		int sectorsRemaining = dosEntry.getSectorsUsed();
-		byte[] fileData = null;
-		if (sectorsRemaining > 0) {
-			fileData = new byte[(dosEntry.getSectorsUsed()-1) * SECTOR_SIZE];
-		} else {
-			fileData = new byte[0];
+		if (sectorsRemaining <= 0) {
 			// don't need to load it - also bypass potential issues
-			return fileData;
+			return new byte[0];
 		}
+		int sectorsOnDisk = device.getGeometry().tracksOnDisk() * device.getGeometry().sectorsPerTrack();
+		byte[] fileData = new byte[Math.min(sectorsRemaining - 1, sectorsOnDisk) * SECTOR_SIZE];
+		Set<Integer> visitedLists = new HashSet<>();
 		int track = dosEntry.getTrack();
 		int sector = dosEntry.getSector();
 		int offset = 0;
+		readLists:
 		while (track != 0 && sectorsRemaining > 0) {
+			if (!isOnDisk(track, sector) || !visitedLists.add(track * 256 + sector)) {
+				break;
+			}
 			byte[] trackSectorList = readSector(track, sector);
 			sectorsRemaining--;
 			track = AppleUtil.getUnsignedByte(trackSectorList[0x01]);
@@ -515,13 +520,25 @@ public class DosFormatDisk extends FormattedDisk {
 				int t = AppleUtil.getUnsignedByte(trackSectorList[i]);
 				if (t == 0) break;
 				int s = AppleUtil.getUnsignedByte(trackSectorList[i+1]);
+				if (!isOnDisk(t, s) || offset + SECTOR_SIZE > fileData.length) {
+					break readLists;
+				}
 				byte[] sectorData = readSector(t,s);
 				System.arraycopy(sectorData, 0, fileData, offset, sectorData.length);
 				offset+= sectorData.length;
 				sectorsRemaining--;		// only count the number of sectors DOS says it's using?
 			}
 		}
-		return fileData;
+		return offset == fileData.length ? fileData : Arrays.copyOf(fileData, offset);
+	}
+
+	/**
+	 * Indicates if a track and sector (as found in a catalog entry or a track/sector list)
+	 * is on this disk image. Damaged catalogs can point anywhere.
+	 */
+	protected boolean isOnDisk(int track, int sector) {
+		return track < device.getGeometry().tracksOnDisk()
+			&& sector < device.getGeometry().sectorsPerTrack();
 	}
 
 	/**
@@ -628,7 +645,9 @@ public class DosFormatDisk extends FormattedDisk {
 		int track = dosFileEntry.getTrack();
 		if (track == 255) return;
 		int sector = dosFileEntry.getSector();
-		while (track != 0) {
+		Set<Integer> visitedLists = new HashSet<>();
+		// A damaged track/sector list can loop back on itself or point off the disk.
+		while (track != 0 && isOnDisk(track, sector) && visitedLists.add(track * 256 + sector)) {
 			setSectorFree(track,sector,vtoc);
 			byte[] trackSectorList = readSector(track, sector);
 			track = AppleUtil.getUnsignedByte(trackSectorList[0x01]);
@@ -637,7 +656,9 @@ public class DosFormatDisk extends FormattedDisk {
 				int t = AppleUtil.getUnsignedByte(trackSectorList[i]);
 				if (t == 0) break;
 				int s = AppleUtil.getUnsignedByte(trackSectorList[i+1]);
-				setSectorFree(t,s,vtoc);
+				if (isOnDisk(t, s)) {
+					setSectorFree(t,s,vtoc);
+				}
 			}
 		}
 		writeVtoc(vtoc);
