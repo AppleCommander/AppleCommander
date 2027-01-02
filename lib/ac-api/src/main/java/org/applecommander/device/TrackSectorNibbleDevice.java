@@ -286,8 +286,12 @@ public class TrackSectorNibbleDevice implements TrackSectorDevice {
             DataBuffer tmpField = DataBuffer.create(0);
             offset = locateField(diskMarker.dataProlog(), trackData, tmpField, offset);
             if (offset != -1) {
-                // TODO we likely need to handle wrapping conditions here somewhere.
-                trackData.put(offset, dataCodec.encode(data));
+                // A track is a loop: a data field that starts near the end of the
+                // track buffer continues at its beginning.
+                DataBuffer encoded = dataCodec.encode(data);
+                for (int i = 0; i < encoded.limit(); i++) {
+                    trackData.putByte((offset + i) % trackData.limit(), encoded.getUnsignedByte(i));
+                }
                 trackReaderWriter.writeTrackData(track, trackData);
                 return;
             }
