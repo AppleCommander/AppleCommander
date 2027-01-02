@@ -45,7 +45,7 @@ public class MkdirCommand extends ReadWriteDiskCommandOptions {
         
         String[] paths = fullPath.split("/");
         for (int i=0; i<paths.length; i++) {
-            final String pathName = formattedDisk.getSuggestedFilename(paths[i]);
+            final String pathName = keepCase(paths[i], formattedDisk.getSuggestedFilename(paths[i]));
             Optional<FileEntry> optEntry = directory.getFiles().stream()
                     .filter(entry -> entry.getFilename().equalsIgnoreCase(pathName))
                     .filter(entry -> !entry.isDeleted())
@@ -70,5 +70,13 @@ public class MkdirCommand extends ReadWriteDiskCommandOptions {
             }
         }
         return 0;
+    }
+
+    /**
+     * The disk's suggested name, in the case the user typed when it differs only in case: ProDOS
+     * keeps mixed-case folder names (GS/OS case word), but the suggestion is always uppercase.
+     */
+    static String keepCase(String typed, String suggested) {
+        return suggested.equalsIgnoreCase(typed.trim()) ? typed.trim() : suggested;
     }
 }

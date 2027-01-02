@@ -41,7 +41,7 @@ public class ProdosSubdirectoryHeader extends ProdosCommonDirectoryHeader {
 	 * Return the name of this subdirectory.
 	 */
 	public String getSubdirectoryName() {
-		return AppleUtil.getProdosString(readFileEntry(), 0);
+		return getName();
 	}
 	
 	/**

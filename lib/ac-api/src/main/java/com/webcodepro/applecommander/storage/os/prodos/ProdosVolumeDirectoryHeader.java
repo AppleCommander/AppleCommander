@@ -28,6 +28,11 @@ import com.webcodepro.applecommander.util.AppleUtil;
  * @author Rob Greene
  */
 public class ProdosVolumeDirectoryHeader extends ProdosCommonDirectoryHeader {
+	/**
+	 * Offset (within the header entry) of the GS/OS lowercase flags for the
+	 * volume name.
+	 */
+	public static final int VOLUME_CASE_OFFSET = 0x16;
 
 	/**
 	 * Constructor for ProdosVolumeDirectoryHeaderEntry.
@@ -40,16 +45,29 @@ public class ProdosVolumeDirectoryHeader extends ProdosCommonDirectoryHeader {
 	 * Return the name of this volume.
 	 */
 	public String getVolumeName() {
-		return AppleUtil.getProdosString(readFileEntry(), 0);
+		return getName();
 	}
 	
 	/**
 	 * Set the name of this volume.
+	 * The name is stored in uppercase; lowercase letters are recorded in the
+	 * GS/OS lowercase flags.
 	 */
 	public void setVolumeName(String volumeName) {
 		byte[] data = readFileEntry();
 		AppleUtil.setProdosString(data, 0, volumeName.toUpperCase(), 15);
+		setGsosCaseBits(data, VOLUME_CASE_OFFSET, volumeName);
 		writeFileEntry(data);
+	}
+
+	/**
+	 * The volume directory header keeps the GS/OS lowercase flags in the
+	 * reserved word at entry offset $16 (block offset $1A), not in the
+	 * version bytes as file entries and subdirectory headers do.
+	 */
+	@Override
+	public int getGsosCaseBits() {
+		return AppleUtil.getWordValue(readFileEntry(), VOLUME_CASE_OFFSET);
 	}
 
 	/**
