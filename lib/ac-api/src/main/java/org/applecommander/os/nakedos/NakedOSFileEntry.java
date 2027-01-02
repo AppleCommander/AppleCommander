@@ -166,8 +166,30 @@ public class NakedOSFileEntry implements WritableFileEntry, NakedOSConstants {
     /// Allows the name of this entry to be changed.
     @Override
     public void setName(String name) {
-        // TODO
-        getFileStore().notifyChangeListeners(FileStore.ChangeType.ATTRIBUTES_UPDATED);
+        // NakedOS has no names in its catalog: a file is DFxx, or the symbol Super-Mon's
+        // symbol table gives its address $DFxx. A new name is written to that table; this
+        // file's own DFxx name removes its symbol. Another file's DFxx name cannot be taken.
+        if (name == null || name.equalsIgnoreCase(getName())) {
+            return;
+        }
+        Optional<Integer> number = fileNumberOf(name);
+        if (number.isPresent()) {
+            if (number.get() != fileNumber) {
+                throw new UnsupportedOperationException(String.format(
+                    "%s names file DF%02X; NakedOS cannot renumber a file, so this one stays %s",
+                    name.toUpperCase(), number.get(), getName()));
+            }
+            getFileStore().setFileSymbol(fileNumber, null);
+            return;
+        }
+        getFileStore().setFileSymbol(fileNumber, name);
+    }
+
+    /// The file number in a name of the form DFxx (xx hexadecimal, 01 to FD), if it is one.
+    public static Optional<Integer> fileNumberOf(String name) {
+        if (name == null || !name.toUpperCase().matches("DF[0-9A-F]{2}")) return Optional.empty();
+        int number = Integer.parseInt(name.substring(2), 16);
+        return (number >= 0x01 && number < 0xfe) ? Optional.of(number) : Optional.empty();
     }
 
     /// Store the file's data.

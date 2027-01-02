@@ -335,6 +335,9 @@ public class NakedosFormatDisk extends FormattedDisk {
                         FileColumnHeader.ALIGN_RIGHT, "sectors"));
 				list.add(new FileColumnHeader(textBundle.get("DeletedQ"), 7,
                         FileColumnHeader.ALIGN_CENTER, "deleted"));
+				// Super-Mon's symbol for the file, the name the newer file store shows.
+				list.add(new FileColumnHeader("Symbol", 9,
+                        FileColumnHeader.ALIGN_LEFT, "symbol"));
 				break;
 			default:	// FILE_DISPLAY_STANDARD
 				list.addAll(super.getFileColumnHeaders(displayMode));
@@ -438,7 +441,8 @@ public class NakedosFormatDisk extends FormattedDisk {
 	 * @see com.webcodepro.applecommander.storage.FormattedDisk#format()
 	 */
 	public void format() {
-        // TODO
+		throw new UnsupportedOperationException("Formatting a NakedOS disk is not supported here "
+			+ "(no blank-disk boot code); use NakedOSFileStoreFactory.create");
 	}
 
 	/**
