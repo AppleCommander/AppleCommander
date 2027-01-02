@@ -23,6 +23,12 @@ import com.webcodepro.applecommander.storage.*;
 import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.TextBundle;
 import org.applecommander.device.BlockDevice;
+import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.device.TrackSectorToBlockAdapter;
+import org.applecommander.filestore.FileStoreOrganization;
+import org.applecommander.filestore.FileStores;
+import org.applecommander.os.rdos.RDOSFileStore;
+import org.applecommander.os.rdos.RDOSFileStoreFactory;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
@@ -134,11 +140,39 @@ public class RdosFormatDisk extends FormattedDisk {
 	
 	/**
 	 * Create a RdosFormatDisk.
+	 * The disk this makes is recognized by AppleCommander but not by RDOS
+	 * (see {@link #format()}); use {@link #createRdos33(String, TrackSectorDevice)}
+	 * for a disk RDOS boots and catalogs.
 	 */
 	public static RdosFormatDisk[] create(String filename, BlockDevice device) {
 		RdosFormatDisk disk = new RdosFormatDisk(filename, device);
 		disk.format();
 		return new RdosFormatDisk[] { disk };
+	}
+
+	/**
+	 * Create an RDOS 3.3 disk that RDOS itself boots and catalogs, on a
+	 * 16-sector device in DOS (logical) sector order. The disk is the one
+	 * the newer RDOS support builds from its RDOS 3.3 template, with the
+	 * usual SYSTEMBOOT startup file, copied sector by sector as a DOS-order
+	 * image would hold it.
+	 */
+	public static RdosFormatDisk[] createRdos33(String filename, TrackSectorDevice device) {
+		TrackSectorDevice.Geometry geometry = device.getGeometry();
+		if (geometry.tracksOnDisk() != TRACKS_ON_DISK || geometry.sectorsPerTrack() != 16) {
+			throw new IllegalArgumentException("RDOS 3.3 needs a 35-track, 16-sector disk");
+		}
+		RDOSFileStore template = FileStores.get(RDOSFileStoreFactory.class)
+				.create(FileStoreOrganization.DISK_16SECTOR_DO, Map.of());
+		DataBuffer image = template.get(Source.class).orElseThrow().readAllBytes();
+		for (int track = 0; track < TRACKS_ON_DISK; track++) {
+			for (int sector = 0; sector < 16; sector++) {
+				int offset = (track * 16 + sector) * SECTOR_SIZE;
+				device.writeSector(track, sector, image.slice(offset, SECTOR_SIZE));
+			}
+		}
+		BlockDevice rdosDevice = new TrackSectorToBlockAdapter(device, TrackSectorToBlockAdapter.BlockStyle.RDOS);
+		return new RdosFormatDisk[] { new RdosFormatDisk(filename, rdosDevice) };
 	}
 
     @Override
@@ -286,6 +320,11 @@ public class RdosFormatDisk extends FormattedDisk {
 	 */
 	public String[] getBitmapLabels() {
 		return new String[] { textBundle.get("Block") }; //$NON-NLS-1$
+	}
+
+	@Override
+	public String[] getBitmapLabelsPlural() {
+		return new String[] { textBundle.get("Blocks") }; //$NON-NLS-1$
 	}
 	
 	/**

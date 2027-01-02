@@ -25,6 +25,7 @@ import com.webcodepro.applecommander.storage.filters.*;
 import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.swt.filteradapter.*;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
+import com.webcodepro.applecommander.ui.swt.util.ShortcutKeys;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.ui.swt.util.contentadapter.ContentTypeAdapter;
 import com.webcodepro.applecommander.util.TextBundle;
@@ -49,9 +50,6 @@ import java.util.Optional;
  * @author Rob Greene
  */
 public class FileViewerWindow {
-	private static final char CTRL_A = 'A' - '@';
-	private static final char CTRL_P = 'P' - '@';
-	private static final char CTRL_C = 'C' - '@';
 	
 	private final TextBundle textBundle = UiBundle.getInstance();
 
@@ -389,15 +387,15 @@ public class FileViewerWindow {
 		return new Listener() {
 			public void handleEvent(Event event) {
 				if (event.type == SWT.KeyUp) {
-					if ((event.stateMask & SWT.CTRL) != 0) {	// CTRL+key
-						switch (event.character) {
-							case CTRL_C:
+					if (ShortcutKeys.isShortcutHeld(event.stateMask)) {	// Ctrl (Command on macOS) + key
+						switch (ShortcutKeys.shortcutLetter(event.stateMask, event.keyCode)) {
+							case 'C':
 								getContentTypeAdapter().copy();
 								break;
-							case CTRL_A:
+							case 'A':
 								getContentTypeAdapter().selectAll();
 								break;
-							case CTRL_P:
+							case 'P':
 								getContentTypeAdapter().print();
 								break;
 						}

@@ -140,8 +140,8 @@ public class DiskImageWizard extends Wizard<DiskImageWizard.Pages> {
 			case FORMAT_PRODOS:
 				return ProdosFormatDisk.create(name.toString(), volumeName, blockDevice);
 			case FORMAT_RDOS:
-                BlockDevice rdosDevice = new TrackSectorToBlockAdapter(sectorDevice, TrackSectorToBlockAdapter.BlockStyle.RDOS);
-				return RdosFormatDisk.create(name.toString(), rdosDevice);
+				// A real RDOS 3.3 disk; the older formatter's disks are refused by RDOS.
+				return RdosFormatDisk.createRdos33(name.toString(), sectorDevice);
 			case FORMAT_UNIDOS:
 				return DosFormatDisk.create(name.toString(), blockDevice, UnidosAdapterStrategy.values());
 			case FORMAT_CPM:

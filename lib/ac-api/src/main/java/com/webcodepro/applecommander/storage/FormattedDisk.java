@@ -199,6 +199,15 @@ public abstract class FormattedDisk implements DirectoryEntry, Container {
 	 * String[1] unless the bitmap has not been implemented.
 	 */
 	public abstract String[] getBitmapLabels();
+
+	/**
+	 * The bitmap labels in the plural, for rulers and headings ("Blocks",
+	 * "Tracks"). Formats whose labels are in the storage bundle override this;
+	 * the default adds an "s", as the disk map did before.
+	 */
+	public String[] getBitmapLabelsPlural() {
+		return java.util.Arrays.stream(getBitmapLabels()).map(label -> label + "s").toArray(String[]::new); //$NON-NLS-1$
+	}
 	
 	/**
 	 * Get disk information.  This is intended to be pretty generic -

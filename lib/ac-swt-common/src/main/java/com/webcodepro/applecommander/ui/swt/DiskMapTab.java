@@ -161,8 +161,7 @@ public class DiskMapTab {
 	 * Handle paint requests for horizontal ruler.
 	 */
 	protected void paintHorizontalRuler(PaintEvent event) {
-		// FIXME - not i18n safe!!
-		String label = (disk.getBitmapLabels()[0] + "s").toUpperCase(); //$NON-NLS-1$
+		String label = disk.getBitmapLabelsPlural()[0].toUpperCase();
 		Canvas canvas = (Canvas) event.widget;
 		Rectangle area = canvas.getClientArea();
 		event.gc.drawLine(area.x, area.y + area.height/2, area.x + area.width, area.y + area.height/2);
@@ -173,11 +172,8 @@ public class DiskMapTab {
 	 * Handle paint requests for vertical ruler.
 	 */
 	protected void paintVerticalRuler(PaintEvent event) {
-		// FIXME - not i18n safe!!
-		String label = (disk.getBitmapLabels()[0] + "s").toUpperCase(); //$NON-NLS-1$
-		if (disk.getBitmapLabels().length == 2) {
-			label = (disk.getBitmapLabels()[1] + "s").toUpperCase(); //$NON-NLS-1$
-		}
+		String[] plural = disk.getBitmapLabelsPlural();
+		String label = plural[plural.length == 2 ? 1 : 0].toUpperCase();
 		StringBuffer buf = new StringBuffer();
 		for (int i=0; i<label.length(); i++) {
 			if (i>0) buf.append("\n"); //$NON-NLS-1$
