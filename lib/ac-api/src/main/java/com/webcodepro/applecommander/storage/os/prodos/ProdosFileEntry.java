@@ -613,6 +613,15 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			if (auxtype == 0x0000 && IigsSoundFileFilter.isSound(getFileData())) {	// Audio IFF or raw sample
 				return new IigsSoundFileFilter();
 			}
+			if (auxtype == 0x0002 && IigsSoundFileFilter.isAsif(getFileData())) {	// ASIF instrument
+				return new IigsSoundFileFilter();
+			}
+			if (auxtype == 0x0004 && IigsSoundFileFilter.readWaveBank(getFileData()) != null) {	// SynthLAB waves
+				return new IigsSoundFileFilter();
+			}
+			if (isExtendedFile() && IigsSoundFileFilter.readResourceFork(getResourceForkData()) != null) {
+				return new IigsSoundFileFilter();	// System 6 sounds: an rSoundSample resource
+			}
 			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...

@@ -47,6 +47,7 @@ public enum ExportMethod {
     IIGS_SOUND_WAV(ignored -> new IigsSoundFileFilter(), "snd-wav", "wav"),
     INTEGER_BASIC(ignored -> new IntegerBasicFileFilter(), "int", "integer"),
     PASCAL_TEXT(ignored -> new PascalTextFileFilter(), "ptext", "pascal-text"),
+    RESOURCES(ignored -> new ResourceForkFileFilter(), "resources", "rsrc"),
     RAW(ignored -> new RawFileFilter(), "raw"),
     TEXT(ignored -> new TextFileFilter(), "text");
     

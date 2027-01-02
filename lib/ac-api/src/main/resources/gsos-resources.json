@@ -32,7 +32,7 @@
   {
     "type": "$8007",
     "name": "rStringList",
-    "description": "Array ofPascal strings"
+    "description": "Array of Pascal strings"
   },
   {
     "type": "$8008",
@@ -105,6 +105,21 @@
     "description": "Unformatted text"
   },
   {
+    "type": "$8017",
+    "name": "rCodeResource",
+    "description": "Code resource"
+  },
+  {
+    "type": "$8018",
+    "name": "rCDEVCode",
+    "description": "Control panel code"
+  },
+  {
+    "type": "$8019",
+    "name": "rCDEVFlags",
+    "description": "Control panel flags"
+  },
+  {
     "type": "$801A",
     "name": "rTwoRects",
     "description": "Two rectangles"
@@ -130,6 +145,11 @@
     "description": "Keystroke translation table"
   },
   {
+    "type": "$8022",
+    "name": "rWString",
+    "description": "GS/OS class 1 string"
+  },
+  {
     "type": "$8023",
     "name": "rC1OutputString",
     "description": "GS/OS class 1 output string"
@@ -150,6 +170,11 @@
     "description": "Cursor resource"
   },
   {
+    "type": "$8028",
+    "name": "rItemStruct",
+    "description": "Menu item structure"
+  },
+  {
     "type": "$8029",
     "name": "rVersion",
     "description": "Version resource"
@@ -158,6 +183,16 @@
     "type": "$802A",
     "name": "rComment",
     "description": "Comment resource"
+  },
+  {
+    "type": "$802B",
+    "name": "rBundle",
+    "description": "Finder bundle"
+  },
+  {
+    "type": "$802C",
+    "name": "rFinderPath",
+    "description": "Finder path"
   },
   {
     "type": "$802E",

@@ -21,9 +21,12 @@ package com.webcodepro.applecommander.storage.filters;
 
 import com.webcodepro.applecommander.storage.FileEntry;
 import com.webcodepro.applecommander.storage.FileFilter;
+import com.webcodepro.applecommander.storage.os.prodos.ProdosFileEntry;
+import org.applecommander.resource.ResourceForkListing;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * Converts an Apple IIgs sampled sound (ProDOS type $D8, auxiliary type $0000) to a WAV file
@@ -43,11 +46,30 @@ import java.nio.charset.StandardCharsets;
  * {@link #readSoundSample(byte[])} reads the body of an rSoundSample resource (type $8024, Apple
  * IIgs Technical Note #76): five little-endian words (format 0, wave size in 256-byte pages,
  * relative pitch, stereo channel, sample rate in hertz), then the 8-bit unsigned samples.
- * Finding that resource inside a resource fork is left to resource-fork support.
+ * A file whose data fork is not a sound (the System 6 sounds, $D8/$0003, have an empty data
+ * fork) is converted from the first rSoundSample resource in its resource fork; the other
+ * resources (its name, for example) are not needed.
  * <p>
  * A file that is empty, too large, or does not read as either kind is shown as its bytes.
- * Auxiliary type $0002 (Apple IIgs Sampled Instrument Format, ASIF) and $8001 (HyperStudio) are
- * not converted.
+ * An ASIF instrument (Apple IIgs Sampled Instrument Format, $D8/$0002; Apple II File Type Note
+ * $D8/$0002 gives the layout) is a big-endian "FORM"
+ * of form type "ASIF" whose "WAVE" chunk holds a name (a Pascal string), the wave size and
+ * sample count (little-endian words), a 12-byte entry per sample (location and size in
+ * 256-byte pages as words, then the original frequency and the sample rate as longs), and the
+ * 8-bit unsigned wave data. The first sample is converted at its rate; the instrument
+ * ("INST": envelope, key ranges) is not needed. Instruments saved by SoundSmith store whole
+ * hertz (for example 8,363) in the sample rate long; a value whose high word is a rate
+ * in hertz (a 16.16 fixed number) is read as that, and any other value as
+ * {@link #DEFAULT_SAMPLE_RATE}.
+ * <p>
+ * A SynthLAB wave bank ($D8/$0004) is read as the SynthLAB disk's banks are laid out: "WAVE",
+ * the wave count at offset $18, 32-byte entries from $100 (a Pascal-string name in 16 bytes,
+ * then the start page in the sound chip's memory at +$11 and a size code n at +$13, the wave
+ * being 256 &lt;&lt; n bytes), and that 64K memory at $900. Its waves are converted one after
+ * another in entry order, each followed by a tenth of a second of silence, at
+ * {@link #DEFAULT_SAMPLE_RATE} (a bank has no rate; its waves are played at many pitches).
+ * <p>
+ * Auxiliary type $8001 (HyperStudio) is not converted.
  */
 public class IigsSoundFileFilter implements FileFilter {
 	/**
@@ -60,6 +82,8 @@ public class IigsSoundFileFilter implements FileFilter {
 	public static final int MAXIMUM_SAMPLE_RATE = 192000;
 	/** Larger files are shown as bytes; a full 16 MB IIgs holds less. */
 	public static final int MAXIMUM_SIZE = 16 * 1024 * 1024;
+	/** The rSoundSample resource type. */
+	public static final int R_SOUND_SAMPLE = 0x8024;
 
 	private int sampleRate = DEFAULT_SAMPLE_RATE;
 
@@ -84,7 +108,7 @@ public class IigsSoundFileFilter implements FileFilter {
 
 	@Override
 	public byte[] filter(FileEntry fileEntry) {
-		Sound sound = read(fileEntry.getFileData(), sampleRate);
+		Sound sound = read(fileEntry);
 		if (sound == null) {
 			return new BinaryFileFilter().filter(fileEntry);
 		}
@@ -93,10 +117,43 @@ public class IigsSoundFileFilter implements FileFilter {
 
 	@Override
 	public String getSuggestedFileName(FileEntry fileEntry) {
-		if (read(fileEntry.getFileData(), sampleRate) == null) {
+		if (read(fileEntry) == null) {
 			return new BinaryFileFilter().getSuggestedFileName(fileEntry);
 		}
 		return fileEntry.getFilename() + ".wav";
+	}
+
+	/** The data fork's sound, or else the first rSoundSample in the resource fork. */
+	private Sound read(FileEntry fileEntry) {
+		byte[] data = fileEntry.getFileData();
+		Sound sound = readWaveBank(data);
+		if (sound == null) {
+			sound = read(data, sampleRate);
+		}
+		if (sound == null && fileEntry instanceof ProdosFileEntry prodos && prodos.isExtendedFile()) {
+			sound = readResourceFork(prodos.getResourceForkData());
+		}
+		return sound;
+	}
+
+	/**
+	 * Reads the first rSoundSample ($8024) resource of a resource fork that converts.
+	 * @return the sound, or null when the fork has none (or is damaged)
+	 */
+	public static Sound readResourceFork(byte[] fork) {
+		if (fork == null || fork.length == 0 || fork.length > MAXIMUM_SIZE) {
+			return null;
+		}
+		ResourceForkListing listing = ResourceForkListing.read(fork);
+		for (ResourceForkListing.Entry entry : listing.entries()) {
+			if (entry.type() == R_SOUND_SAMPLE && entry.inside()) {
+				Sound sound = readSoundSample(listing.data(entry));
+				if (sound != null) {
+					return sound;
+				}
+			}
+		}
+		return null;
 	}
 
 	/** True when the bytes read as a sound this filter converts. */
@@ -113,7 +170,7 @@ public class IigsSoundFileFilter implements FileFilter {
 			return null;
 		}
 		if (data.length >= 12 && "FORM".equals(ascii(data, 0))) {
-			return readAudioIff(data);
+			return "ASIF".equals(ascii(data, 8)) ? readAsif(data) : readAudioIff(data);
 		}
 		byte[] samples = untilStop(data, 0, data.length);
 		return samples.length == 0 ? null : new Sound(1, 8, rawSampleRate, samples);
@@ -160,6 +217,91 @@ public class IigsSoundFileFilter implements FileFilter {
 			out.write(0);
 		}
 		return out.toByteArray();
+	}
+
+	/** The size of a SynthLAB wave bank: header, 64 entries and the sound chip's 64K memory. */
+	public static final int SYNTHLAB_BANK_SIZE = 0x900 + 0x10000;
+
+	/**
+	 * Reads a SynthLAB wave bank as one sound: every wave in turn, with silence between.
+	 * @return the sound, or null when the bytes are not such a bank
+	 */
+	public static Sound readWaveBank(byte[] data) {
+		if (data == null || data.length < SYNTHLAB_BANK_SIZE || !"WAVE".equals(ascii(data, 0))) {
+			return null;
+		}
+		int count = data[0x18] & 0xff;
+		if (count < 1 || count > 64) {
+			return null;
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		byte[] silence = new byte[DEFAULT_SAMPLE_RATE / 10];
+		Arrays.fill(silence, (byte) 0x80);
+		for (int i = 0; i < count; i++) {
+			int entry = 0x100 + 32 * i;
+			int page = data[entry + 0x11] & 0xff;
+			int sizeCode = data[entry + 0x13] & 0xff;
+			if (sizeCode > 7) {
+				return null;
+			}
+			int start = 0x900 + page * 256;
+			int end = Math.min(SYNTHLAB_BANK_SIZE, start + (256 << sizeCode));
+			out.writeBytes(untilStop(data, start, end));
+			out.writeBytes(silence);
+		}
+		return new Sound(1, 8, DEFAULT_SAMPLE_RATE, out.toByteArray());
+	}
+
+	/** True when the bytes are an ASIF instrument this filter converts. */
+	public static boolean isAsif(byte[] data) {
+		return data != null && data.length >= 12 && data.length <= MAXIMUM_SIZE
+				&& "FORM".equals(ascii(data, 0)) && "ASIF".equals(ascii(data, 8)) && readAsif(data) != null;
+	}
+
+	private static Sound readAsif(byte[] data) {
+		long formEnd = Math.min(data.length, 8L + bigInt(data, 4));
+		long p = 12;
+		while (p + 8 <= formEnd) {
+			String id = ascii(data, (int) p);
+			long size = bigInt(data, (int) p + 4);
+			long body = p + 8;
+			long end = Math.min(formEnd, body + size);
+			if ("WAVE".equals(id) && body < end) {
+				int b = (int) body;
+				int header = b + 1 + (data[b] & 0xff);		// past the name
+				if (header + 4 + 12 > end) {
+					return null;
+				}
+				int waveSize = word(data, header);
+				int count = word(data, header + 2);
+				int wave = header + 4 + 12 * count;
+				if (count < 1 || wave > end) {
+					return null;
+				}
+				int entry = header + 4;
+				int location = word(data, entry);
+				int pages = word(data, entry + 2);
+				long rateValue = (word(data, entry + 8) & 0xffffL) | ((long) word(data, entry + 10) << 16);
+				int rate;
+				if (rateValue >= MINIMUM_SAMPLE_RATE && rateValue <= MAXIMUM_SAMPLE_RATE) {
+					rate = (int) rateValue;
+				} else if ((rateValue >> 16) >= MINIMUM_SAMPLE_RATE && (rateValue >> 16) <= MAXIMUM_SAMPLE_RATE) {
+					rate = (int) (rateValue >> 16);
+				} else {
+					rate = DEFAULT_SAMPLE_RATE;
+				}
+				long waveEnd = Math.min(end, (long) wave + waveSize);
+				long start = (long) wave + location * 256L;		// the location is in pages too
+				long stop = pages == 0 ? waveEnd : Math.min(waveEnd, start + pages * 256L);
+				if (start >= stop) {
+					return null;
+				}
+				byte[] samples = untilStop(data, (int) start, (int) stop);
+				return samples.length == 0 ? null : new Sound(1, 8, rate, samples);
+			}
+			p = body + size + (size & 1);
+		}
+		return null;
 	}
 
 	private static Sound readAudioIff(byte[] data) {
