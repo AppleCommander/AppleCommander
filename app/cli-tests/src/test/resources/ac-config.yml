@@ -84,6 +84,9 @@ tests:
         stdout: $directory
       # Verify contents of files
       - command: ac -e $disk TEXTFILE
+        # Text is exported with the platform line separator (CR LF on Windows).
+        criteria:
+          whitespace: trim
         stdout: $txtfile
       - command: ac -e $disk BASFILE
         criteria:
@@ -94,6 +97,8 @@ tests:
           30  END
       # 'ac' doesn't disassemble
       - command: ac -e $disk BINFILE
+        criteria:
+          whitespace: trim
         stdout: |
           Offset   Hex Data                                          Characters
           =======  ================================================  =================

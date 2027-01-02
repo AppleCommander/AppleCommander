@@ -135,7 +135,8 @@ public class AppleUtilTest {
 
 	    // Ensure the width is expected and there are no control characters
 	    String result = AppleUtil.getHexDump(data);
-	    String[] lines = result.split("\n");
+	    // PrintWriter ends lines with the platform line separator (CR LF on Windows).
+	    String[] lines = result.split("\\R");
 	    for (String line : lines) {
             System.out.println(line);
 	        if (line.startsWith("$")) {

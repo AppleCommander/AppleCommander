@@ -20,6 +20,9 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
     testImplementation "io.github.a2geek:clth:$clthVersion"
+    // clth 2.1 brings junit5-system-exit 2.0.2, whose agent loses the test JVM at the
+    // first System.exit on Windows with JDK 25 ("Connection reset"); 2.0.3 (ASM 9.9) does not.
+    testImplementation "com.ginsberg:junit5-system-exit:2.0.3"
 }
 
 test {
