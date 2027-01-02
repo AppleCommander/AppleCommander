@@ -75,6 +75,59 @@ public class ExportOptionTest {
                 "TESTFILE", List.of("TESTFILE#040000.txt", "TESTFILE#040000r.txt"));
     }
 
+    @Test
+    public void testRawBinaryDottedNameWithResourceFork() throws IOException {
+        exerciseExportOption(ExportOption.RAW_BINARY, Assertions::assertArrayEquals,
+                "FOO.BIN", List.of("FOO.BIN", "FOO-rsrc.BIN"));
+    }
+
+    @Test
+    public void testAddToFilenameStaysInSameDirectory() {
+        Path directory = Path.of("dir");
+        assertEquals(directory.resolve("FOO-rsrc.BIN"),
+                ExportOption.addToFilename(directory.resolve("FOO.BIN"), "-rsrc"));
+        assertEquals(directory.resolve("FOO-rsrc"),
+                ExportOption.addToFilename(directory.resolve("FOO"), "-rsrc"));
+    }
+
+    @Test
+    public void testRawBinaryOverwritesLongerFile() throws IOException {
+        exerciseOverwrite(ExportOption.RAW_BINARY, "TESTFILE", List.of("TESTFILE", "TESTFILE-rsrc"));
+    }
+
+    @Test
+    public void testAttributePreservationOverwritesLongerFile() throws IOException {
+        exerciseOverwrite(ExportOption.ATTRIBUTE_PRESERVATION, "TESTFILE",
+                List.of("TESTFILE#040000.txt", "TESTFILE#040000r.txt"));
+    }
+
+    private void exerciseOverwrite(ExportOption exportOption, String baseFilename,
+                                   List<String> existingFilenames) throws IOException {
+        Path directory = Files.createTempDirectory("test-");
+        directory.toFile().deleteOnExit();
+        byte[] stale = new byte[1000];
+        java.util.Arrays.fill(stale, (byte) 'X');
+        for (String existing : existingFilenames) {
+            Path path = directory.resolve(existing);
+            Files.write(path, stale);
+            path.toFile().deleteOnExit();
+        }
+
+        final byte[] dataFork = "SHORT DATA".getBytes();
+        final byte[] resourceFork = "SHORT RSRC".getBytes();
+        FileEntry fileEntry = TestFileEntry.builder()
+                .name(baseFilename)
+                .dataFork(dataFork)
+                .resourceFork(resourceFork)
+                .attributes(ProdosAttributes.builder().unlocked().TXT().name(baseFilename).get())
+                .get();
+
+        List<Path> results = exportOption.copyToPath(directory, fileEntry);
+        assertEquals(2, results.size());
+        assertArrayEquals(dataFork, Files.readAllBytes(results.getFirst()));
+        assertArrayEquals(resourceFork, Files.readAllBytes(results.getLast()));
+    }
+
     public void assertArrayContains(final byte[] expected, final byte[] actual) {
         assertTrue(actual.length > expected.length, "Expecting actual bytes to be longer than expected bytes");
         if (Bytes.indexOf(actual, expected) == -1) {

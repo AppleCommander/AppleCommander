@@ -62,8 +62,8 @@ public enum ExportOption {
         if (idx == -1) {
             return path.resolveSibling(name.concat(suffix));
         }
-        name = name.substring(0, idx).concat(suffix).concat(name.substring(idx + 1));
-        return path.resolve(name);
+        name = name.substring(0, idx).concat(suffix).concat(name.substring(idx));
+        return path.resolveSibling(name);
     }
 
     public static List<Path> copyToRawBinary(Path directory, FileEntry fileEntry) {
@@ -71,11 +71,12 @@ public enum ExportOption {
             List<Path> paths = new ArrayList<>();
             Path destination = directory.resolve(fileEntry.getName());
             paths.add(destination);
-            Files.write(destination, fileEntry.getDataFork().asBytes(), StandardOpenOption.CREATE);
+            Files.write(destination, fileEntry.getDataFork().asBytes(),
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             if (fileEntry.getResourceFork().isPresent()) {
                 destination = addToFilename(destination, "-rsrc");
                 Files.write(destination, fileEntry.getResourceFork().get().asBytes(),
-                        StandardOpenOption.CREATE);
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                 paths.add(destination);
             }
             return paths;
@@ -127,12 +128,14 @@ public enum ExportOption {
             }
             Path dataForkPath = directory.resolve(String.format("%s#%02x%04x.%s", name, attributes.fileType(),
                     attributes.auxType(), ext));
-            Files.write(dataForkPath, fileEntry.getDataFork().asBytes(), StandardOpenOption.CREATE);
+            Files.write(dataForkPath, fileEntry.getDataFork().asBytes(),
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             paths.add(dataForkPath);
             if (fileEntry.getResourceFork().isPresent()) {
                 Path resourceForkPath = directory.resolve(String.format("%s#%02x%04xr.%s", name, attributes.fileType(),
                         attributes.auxType(), ext));
-                Files.write(resourceForkPath, fileEntry.getResourceFork().get().asBytes(), StandardOpenOption.CREATE);
+                Files.write(resourceForkPath, fileEntry.getResourceFork().get().asBytes(),
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                 paths.add(resourceForkPath);
             }
             return paths;
