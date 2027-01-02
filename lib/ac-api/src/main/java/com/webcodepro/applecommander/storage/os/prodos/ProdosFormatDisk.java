@@ -1361,6 +1361,94 @@ public class ProdosFormatDisk extends FormattedDisk {
 		setFileData((ProdosFileEntry)fileEntry, fileData);
 	}
 
+	/**
+	 * Move the named entries to the front of a directory, in the order given; the other entries
+	 * keep their order after them, and empty slots move to the end. No file data moves. A moved
+	 * subdirectory's header is updated to point at its entry's new block and entry number.
+	 * <p>
+	 * ProDOS 8 starts the first SYS file in the volume directory whose name ends in ".SYSTEM",
+	 * so the order of the main directory decides what a disk starts.
+	 *
+	 * @param directory the disk itself (main directory) or a subdirectory on it
+	 * @param namesFirst entry names, matched in any case; each must exist once
+	 */
+	public void reorderDirectory(DirectoryEntry directory, List<String> namesFirst) throws DiskException {
+		int keyBlock;
+		if (directory == this) {
+			keyBlock = VOLUME_DIRECTORY_BLOCK;
+		} else if (directory instanceof ProdosDirectoryEntry subdirectory && subdirectory.getDisk() == this) {
+			keyBlock = subdirectory.getSubdirectoryHeader().getFileEntryBlock();
+		} else {
+			throw new IllegalArgumentException("The directory is not on this disk.");
+		}
+		final int entryLength = ProdosCommonEntry.ENTRY_LENGTH;
+		Map<Integer, byte[]> blocks = new LinkedHashMap<>();
+		List<int[]> slots = new ArrayList<>();
+		int blockNumber = keyBlock;
+		while (blockNumber != 0) {
+			if (blocks.containsKey(blockNumber)) {
+				throw new IllegalArgumentException("The directory's block chain loops; it is not reordered.");
+			}
+			byte[] block = readBlock(blockNumber);
+			blocks.put(blockNumber, block);
+			for (int offset = 4; offset + entryLength < BLOCK_SIZE; offset += entryLength) {
+				if (blockNumber == keyBlock && offset == 4) {
+					continue;	// the directory header
+				}
+				slots.add(new int[] { blockNumber, offset });
+			}
+			blockNumber = AppleUtil.getWordValue(block, NEXT_BLOCK_POINTER);
+		}
+		List<byte[]> active = new ArrayList<>();
+		for (int[] slot : slots) {
+			byte[] block = blocks.get(slot[0]);
+			if ((block[slot[1]] & 0xf0) != 0) {
+				active.add(Arrays.copyOfRange(block, slot[1], slot[1] + entryLength));
+			}
+		}
+		List<byte[]> ordered = new ArrayList<>();
+		for (String name : namesFirst) {
+			byte[] match = null;
+			for (byte[] entry : active) {
+				if (entryName(entry).equalsIgnoreCase(name.trim())) {
+					match = entry;
+					break;
+				}
+			}
+			if (match == null) {
+				throw new IllegalArgumentException(String.format(
+						"'%s' is not in the directory, or is named twice.", name));
+			}
+			active.remove(match);
+			ordered.add(match);
+		}
+		ordered.addAll(active);
+		for (int i = 0; i < slots.size(); i++) {
+			int[] slot = slots.get(i);
+			byte[] entry = i < ordered.size() ? ordered.get(i) : new byte[entryLength];
+			System.arraycopy(entry, 0, blocks.get(slot[0]), slot[1], entryLength);
+		}
+		for (Map.Entry<Integer, byte[]> block : blocks.entrySet()) {
+			writeBlock(block.getKey(), block.getValue());
+		}
+		for (int i = 0; i < ordered.size(); i++) {
+			byte[] entry = ordered.get(i);
+			if ((entry[0] & 0xf0) == 0xd0) {
+				int[] slot = slots.get(i);
+				int subdirectoryKey = AppleUtil.getWordValue(entry, 0x11);
+				byte[] header = readBlock(subdirectoryKey);
+				AppleUtil.setWordValue(header, 4 + 0x23, slot[0]);	// parent_pointer
+				header[4 + 0x25] = (byte) ((slot[1] - 4) / entryLength + 1);	// parent_entry, counted from 1
+				writeBlock(subdirectoryKey, header);
+			}
+		}
+	}
+
+	private static String entryName(byte[] entry) {
+		int length = entry[0] & 0x0f;
+		return new String(entry, 1, length, java.nio.charset.StandardCharsets.US_ASCII);
+	}
+
 	protected ProdosVolumeDirectoryHeader getVolumeHeader() {
 		return volumeHeader;
 	}
