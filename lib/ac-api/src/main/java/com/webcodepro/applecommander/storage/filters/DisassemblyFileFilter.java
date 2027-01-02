@@ -40,8 +40,23 @@ import java.util.stream.Collectors;
  * Disassemble the given set of bytes.
  */
 public class DisassemblyFileFilter implements FileFilter {
-    private final InstructionSet instructionSet;
+    private InstructionSet instructionSet;
     private final Map<Integer,String> labels = new HashMap<>();
+
+    private DisassemblyFileFilter() {
+    }
+
+    /**
+     * A filter for {@link #disassemble(byte[], int)} with the given instruction set. A factory
+     * method, not a constructor: the compiler reads every constructor's parameter types when a
+     * caller uses any of them, and callers of the public constructor (the SWT filter adapter)
+     * have no disassembler classes on their compile path.
+     */
+    static DisassemblyFileFilter using(InstructionSet instructionSet) {
+        DisassemblyFileFilter filter = new DisassemblyFileFilter();
+        filter.instructionSet = Objects.requireNonNull(instructionSet);
+        return filter;
+    }
 
     public DisassemblyFileFilter(FileEntry fileEntry) {
         // Figure out the likely InstructionSet.
@@ -55,6 +70,15 @@ public class DisassemblyFileFilter implements FileFilter {
     }
 
 	public byte[] filter(FileEntry fileEntry) {
+        return disassemble(fileEntry.getFileData(), fileEntry.getAddress()).getBytes();
+	}
+
+    /**
+     * Disassemble {@code data} as loaded at {@code address}, one line per instruction. An
+     * instruction cut off by the end of the data is shown as data bytes ({@code .BYTE}), so
+     * no byte past the end is shown.
+     */
+    public String disassemble(byte[] data, int address) {
         labels.clear();
         List<String> libraries = instructionSet.defaults().libraryLabels();
         // TODO once this is rolled into the disassembler API, clean it up
@@ -64,18 +88,47 @@ public class DisassemblyFileFilter implements FileFilter {
         else if (libraries.contains("All")) {
             libraries = new ArrayList<>(Disassembler.labelGroups());
         }
-        List<Instruction> instructions = Disassembler.with(fileEntry.getFileData())
-                .startingAddress(fileEntry.getAddress())
+        List<Instruction> instructions = Disassembler.with(data)
+                .startingAddress(address)
                 .section(libraries)
                 .use(instructionSet)
                 .decode(labels);
 
-        String code = instructions.stream()
-            .map(this::emitRaw)
-            .collect(Collectors.joining());
-        
-        return code.getBytes();
+        int end = address + data.length;
+        StringBuilder code = new StringBuilder();
+        for (Instruction instruction : instructions) {
+            if (instruction.address() >= end) {
+                break;
+            } else if (instruction.address() + instruction.code().length > end) {
+                code.append(emitBytes(instruction.address(),
+                        Arrays.copyOf(instruction.code(), end - instruction.address())));
+            } else {
+                code.append(emitRaw(instruction));
+            }
+        }
+        return code.toString();
 	}
+
+    /** A line of data bytes, laid out as {@link #emitRaw} lays out an instruction. */
+    private String emitBytes(int address, byte[] bytes) {
+        final int bytesPerLine = instructionSet.defaults().bytesPerInstruction();
+        StringWriter sw = new StringWriter();
+        PrintWriter pw = new PrintWriter(sw);
+        pw.printf("%04X- ", address);
+        for (int i = 0; i < bytesPerLine; i++) {
+            pw.print(i < bytes.length ? String.format("%02X ", bytes[i]) : "   ");
+        }
+        pw.printf(" %-10.10s ", labels.getOrDefault(address, ""));
+        pw.printf("%-5s ", ".BYTE");
+        StringBuilder operands = new StringBuilder();
+        for (byte b : bytes) {
+            if (!operands.isEmpty()) operands.append(',');
+            operands.append(String.format("$%02X", b & 0xff));
+        }
+        pw.printf("%-30s ", operands);
+        pw.println();
+        return sw.toString();
+    }
 
 	public String getSuggestedFileName(FileEntry fileEntry) {
 		String fileName = fileEntry.getFilename().trim();

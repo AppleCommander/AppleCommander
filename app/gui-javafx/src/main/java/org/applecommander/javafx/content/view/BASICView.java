@@ -21,6 +21,7 @@ package org.applecommander.javafx.content.view;
 
 import javafx.scene.Node;
 import javafx.scene.control.ToggleButton;
+import org.applecommander.converter.ApplesoftConverter;
 import org.applecommander.converter.BASICConverter;
 import org.applecommander.converter.ConverterRepository;
 import org.applecommander.javafx.FxUtils;
@@ -64,6 +65,19 @@ public class BASICView extends NavigableTextView {
         boolean prettyPrint = basicFormatButton.isSelected();
         BASICEventHandler handler = new BASICEventHandler(builder, prettyPrint);
         converter.generate(handler);
+        if (converter instanceof ApplesoftConverter applesoft) {
+            addCodeAfterProgram(builder, applesoft.codeAfterProgram());
+        }
+    }
+
+    /// Machine code kept after an Applesoft program (loaded with it and started with `CALL`)
+    /// is listed after the program, under a blank line, as the exported listing shows it.
+    public static void addCodeAfterProgram(TextBuilder builder, String code) {
+        if (code.isEmpty()) {
+            return;
+        }
+        builder.addText("\n");
+        builder.addText(code.replace("\r\n", "\n"));
     }
 
     public static class BASICEventHandler implements BASICConverter.EventHandler {

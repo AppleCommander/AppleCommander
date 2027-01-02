@@ -24,8 +24,11 @@ import com.webcodepro.applecommander.storage.FileFilter;
 import com.webcodepro.applecommander.util.ApplesoftToken;
 import com.webcodepro.applecommander.util.ApplesoftTokenizer;
 
+import org.applecommander.disassembler.api.mos6502.InstructionSet6502;
+
 import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
+import java.util.Arrays;
 
 /**
  * Filter the given file as an Applesoft file.
@@ -68,8 +71,50 @@ public class ApplesoftFileFilter implements FileFilter {
 				printWriter.print(token.getStringValue());
 			}
 		}
+		appendCodeAfterProgram(printWriter, fileEntry, tokenizer.getProgramEnd());
 		printWriter.close();
 		return byteArray.toByteArray();
+	}
+
+	/**
+	 * Programs often keep machine code after the end of the program (its zero line link),
+	 * loaded with it and started with CALL. Bytes there that are not all zero are listed
+	 * after the program as 6502 code, under a comment line giving their count and address.
+	 */
+	private static void appendCodeAfterProgram(PrintWriter printWriter, FileEntry fileEntry, int programEnd) {
+		String code = codeAfterProgram(fileEntry.getFileData(), programEnd, fileEntry.getAddress());
+		if (!code.isEmpty()) {
+			printWriter.println();
+			printWriter.println();
+			printWriter.print(code);
+		}
+	}
+
+	/**
+	 * The bytes after the end of an Applesoft program as 6502 code, under a comment line
+	 * giving their count and address, as the listing shows them; empty when there are none
+	 * or they are all zero. Used by the listing and by the desktop applications' BASIC views.
+	 *
+	 * @param data the program file's bytes
+	 * @param programEnd the offset just past the program's zero line link, or -1 when unknown
+	 * @param loadAddress the address the program loads at; 0 or less means $0801
+	 */
+	public static String codeAfterProgram(byte[] data, int programEnd, int loadAddress) {
+		if (programEnd < 0 || programEnd >= data.length) {
+			return "";
+		}
+		byte[] tail = Arrays.copyOfRange(data, programEnd, data.length);
+		boolean allZero = true;
+		for (byte b : tail) {
+			allZero &= b == 0;
+		}
+		if (allZero) {
+			return "";
+		}
+		int address = (loadAddress > 0 ? loadAddress : 0x801) + programEnd;
+		return String.format("; %d bytes after the end of the program, at $%04X, shown as 6502 code:%n",
+				tail.length, address)
+				+ DisassemblyFileFilter.using(InstructionSet6502.for6502()).disassemble(tail, address);
 	}
 
 	/**

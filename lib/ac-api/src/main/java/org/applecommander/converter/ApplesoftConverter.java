@@ -19,6 +19,7 @@
  */
 package org.applecommander.converter;
 
+import com.webcodepro.applecommander.storage.filters.ApplesoftFileFilter;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.transfer.ProdosAttributes;
 import org.applecommander.util.DataBuffer;
@@ -39,6 +40,7 @@ public class ApplesoftConverter implements BASICConverter {
 
     private final int startAddress;
     private final DataBuffer program;
+    private int programEnd = -1;
 
     public ApplesoftConverter(FileEntry fileEntry) {
         ProdosAttributes attributes = fileEntry.getProdosAttributes();
@@ -61,6 +63,7 @@ public class ApplesoftConverter implements BASICConverter {
                 case START -> {
                     nextAddress = program.readUnsignedShort();
                     if (nextAddress == 0) {
+                        programEnd = program.position();
                         done = true;
                     }
                     else {
@@ -119,6 +122,19 @@ public class ApplesoftConverter implements BASICConverter {
                 }
             }
         }
+    }
+
+    /// The offset just past the program's end (its zero line link), once [#generate] has
+    /// read to there; -1 before, or when the program has no end link.
+    public int getProgramEnd() {
+        return programEnd;
+    }
+
+    /// The bytes kept after the end of the program (often machine code started with `CALL`)
+    /// as 6502 code under a comment line, as the Applesoft listing shows them; empty when
+    /// there are none, they are all zero, or [#generate] has not run.
+    public String codeAfterProgram() {
+        return ApplesoftFileFilter.codeAfterProgram(program.asBytes(), programEnd, startAddress);
     }
 
     private enum State {
