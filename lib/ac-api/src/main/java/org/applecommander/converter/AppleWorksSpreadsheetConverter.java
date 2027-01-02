@@ -102,7 +102,7 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
 
     public void convertCell(EventHandler handler, DataBuffer data) {
         int flag1 = data.readUnsignedByte();
-        if (flag1 > 0x80) {
+        if (flag1 >= 0x80) {
             // Value cells
             int flag2 = data.readUnsignedByte();
             int flag = flag1 << 8 | flag2;
@@ -126,6 +126,10 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
                     convertValueFormula(handler, flag1, flag2, data);
                 }
             }
+            else {
+                // Unrecognized value cell: keep the column in place.
+                handler.emptyCell();
+            }
         }
         else {
             // Label cells
@@ -133,6 +137,9 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
                 convertPropagatedLabelCell(handler, flag1, data);
             } else if ((flag1 & REGULAR_LABEL_MASK) == REGULAR_LABEL_CODE) {
                 convertRegularLabelCell(handler, flag1, data);
+            } else {
+                // Unrecognized label cell: keep the column in place.
+                handler.emptyCell();
             }
         }
     }
@@ -240,9 +247,9 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
                 case 0xbf -> "@Alert";
                 case 0xc0 -> "@Deg";
                 case 0xc1 -> "@Rad";
-                case 0xc2 -> "@Pi";
-                case 0xc3 -> "@True";
-                case 0xc4 -> "@False";
+                case 0xc2 -> noArguments(data, "@Pi");
+                case 0xc3 -> noArguments(data, "@True");
+                case 0xc4 -> noArguments(data, "@False");
                 case 0xc5 -> "@Not";
                 case 0xc6 -> "@IsBlank";
                 case 0xc7 -> "@IsNA";
@@ -320,12 +327,25 @@ public class AppleWorksSpreadsheetConverter implements SpreadsheetConverter {
         return sb.toString();
     }
 
+    /// A function without arguments is followed by three zero bytes, which are not part of
+    /// the formula text.
+    private static String noArguments(DataBuffer data, String name) {
+        int at = data.position();
+        if (data.remainingBytes() >= 3 && data.getUnsignedByte(at) == 0
+                && data.getUnsignedByte(at + 1) == 0 && data.getUnsignedByte(at + 2) == 0) {
+            data.readBuffer(3);
+        }
+        return name;
+    }
+
+    /// Build a cell reference from a zero-based column and a row number: column 0 is A,
+    /// column 25 is Z and column 26 is AA.
     public String toCellReference(int column, int row) {
         int pos1 = column / 26;
         int pos2 = column % 26;
         StringBuilder buf = new StringBuilder();
         if (pos1 > 0) {
-            buf.append((char)('A' + pos1));
+            buf.append((char)('A' + pos1 - 1));
         }
         buf.append((char)('A' + pos2));
         buf.append(row);

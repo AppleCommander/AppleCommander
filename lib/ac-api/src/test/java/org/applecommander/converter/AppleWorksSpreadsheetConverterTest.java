@@ -265,6 +265,51 @@ public class AppleWorksSpreadsheetConverterTest {
         test(data, expected.getRows(), "AppleWorks SS");
     }
 
+    @Test
+    public void formulaWithFirstFlagByte80IsKept() {
+        // B1 = A1*2; its first flag byte is $80 (a formula with format code 0).
+        final byte[] data = new AppleWorksSpreadsheetBuilder(0)
+                .row(1).constant(2).formula(4, AppleWorksSpreadsheetBuilder.tokens(
+                        AppleWorksSpreadsheetBuilder.ref(-1, 0), 0xf8, AppleWorksSpreadsheetBuilder.number(2)))
+                .label("after")
+                .build();
+        SpreadsheetCaptureHandler expected = new SpreadsheetCaptureHandler();
+        expected.setRowNumber(1);
+        expected.numberCell("%f", 2);
+        expected.numberFormulaCell("%f", 4, "A1*2");
+        expected.stringCell("after", Alignment.DEFAULT);
+        test(data, expected.getRows(), "AppleWorks SS");
+    }
+
+    @Test
+    public void functionsWithoutArgumentsDropTheirZeroBytes() {
+        // A1 = @Pi*2 and B1 = @True; each function token is followed by three zero bytes.
+        final byte[] data = new AppleWorksSpreadsheetBuilder(0)
+                .row(1).formula(6.28, AppleWorksSpreadsheetBuilder.tokens(
+                        0xc2, 0, 0, 0, 0xf8, AppleWorksSpreadsheetBuilder.number(2)))
+                .formula(1, AppleWorksSpreadsheetBuilder.tokens(0xc3, 0, 0, 0))
+                .build();
+        SpreadsheetCaptureHandler expected = new SpreadsheetCaptureHandler();
+        expected.setRowNumber(1);
+        expected.numberFormulaCell("%f", 6.28, "@Pi*2");
+        expected.numberFormulaCell("%f", 1, "@True");
+        test(data, expected.getRows(), "AppleWorks SS");
+    }
+
+    @Test
+    public void referencesPastColumnZ() {
+        // AA1 = AB1+Z1
+        final byte[] data = new AppleWorksSpreadsheetBuilder(30)
+                .row(1).skip(26).formula(0, AppleWorksSpreadsheetBuilder.tokens(
+                        AppleWorksSpreadsheetBuilder.ref(1, 0), 0xf6, AppleWorksSpreadsheetBuilder.ref(-1, 0)))
+                .build();
+        SpreadsheetCaptureHandler expected = new SpreadsheetCaptureHandler();
+        expected.setRowNumber(1);
+        expected.emptyCells(26);
+        expected.numberFormulaCell("%f", 0, "AB1+Z1");
+        test(data, expected.getRows(), "AppleWorks SS v3.0");
+    }
+
     public void test(final byte[] data, final List<Row> expectedRows, final String expectedName) {
         AppleWorksSpreadsheetConverter converter = new AppleWorksSpreadsheetConverter(DataBuffer.wrap(data));
         SpreadsheetCaptureHandler handler = new  SpreadsheetCaptureHandler();

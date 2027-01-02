@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AppleWorksDatabaseConverterTest {
     @Test
@@ -80,6 +81,102 @@ public class AppleWorksDatabaseConverterTest {
         assertEquals("AppleWorks DB", capture.getName());
         assertEquals(expectedHeaders, capture.getHeaders());
         assertEquals(expectedRecords, capture.getRecords());
+    }
+
+    @Test
+    public void afternoonTimeUsesTwelveHourClock() {
+        byte[] data = AppleWorksDatabaseBuilder.classic("Time")
+                .record(AppleWorksDatabaseBuilder.time(0xd4, 13, "05"))
+                .build();
+        DatabaseCaptureHandler capture = convert(data);
+        String text = capture.getRecords().getFirst().getFirst().text();
+        assertTrue(text.startsWith("1:05"), text);
+    }
+
+    @Test
+    public void skippingThirtyCategoriesGivesThirtyEmptyValues() {
+        String[] names = new String[30];
+        for (int i = 0; i < names.length; i++) names[i] = "C" + (i + 1);
+        byte[] data = AppleWorksDatabaseBuilder.classic(names)
+                .record(AppleWorksDatabaseBuilder.skip(30))
+                .record(AppleWorksDatabaseBuilder.skip(29), "last")
+                .build();
+        DatabaseCaptureHandler capture = convert(data);
+        assertEquals(30, capture.getRecords().get(0).size());
+        assertEquals(30, capture.getRecords().get(1).size());
+        assertEquals("last", capture.getRecords().get(1).get(29).text());
+    }
+
+    @Test
+    public void dateWithoutDayIsKept() {
+        byte[] data = AppleWorksDatabaseBuilder.classic("When")
+                .record(AppleWorksDatabaseBuilder.date("90", 12, "00"))
+                .build();
+        DatabaseCaptureHandler capture = convert(data);
+        assertEquals("Dec 90", capture.getRecords().getFirst().getFirst().text());
+    }
+
+    @Test
+    public void appleWorks5Layout() {
+        byte[] data = AppleWorksDatabaseBuilder.wide("Name", "Born", "Seen")
+                .rule(2, 0x01, 0x02, 0x03)
+                .background("Bird card", 3)
+                .standard("Nobody")
+                .record("Ann", AppleWorksDatabaseBuilder.date4("1987", 3, " 5"),
+                        AppleWorksDatabaseBuilder.time(0x14, 13, "30"),
+                        AppleWorksDatabaseBuilder.skip(59), "hidden")
+                .record("Bo", AppleWorksDatabaseBuilder.skip(1), AppleWorksDatabaseBuilder.time(0xd4, 9, "00"))
+                .build();
+        DatabaseCaptureHandler capture = convert(data);
+        assertEquals("AppleWorks DB v4.0", capture.getName());
+        assertEquals(List.of("Name", "Born", "Seen"), capture.getHeaders());
+        assertEquals(List.of(
+                List.of(string("Ann"), date4(1987, 3, 5), time(13, 30)),
+                List.of(string("Bo"), new CapturedValue(null, null), time(9, 0))
+        ), capture.getRecords());
+    }
+
+    @Test
+    public void reportsAreSkipped() {
+        byte[] data = AppleWorksDatabaseBuilder.classic("Name")
+                .report()
+                .report()
+                .record("Ann")
+                .build();
+        assertEquals(List.of(List.of(string("Ann"))), convert(data).getRecords());
+    }
+
+    @Test
+    public void wideReportSlotRecordsAreSkipped() {
+        // Report byte +682 = 2: two slot records follow the report, each a length byte
+        // and bytes ending with a slot number from 1 to 60.
+        byte[] data = AppleWorksDatabaseBuilder.wide("Name")
+                .report(new byte[] { 0x41, 0x42, 0x01 }, new byte[] { 0x07, 0x02 })
+                .record("Ann")
+                .build();
+        assertEquals(List.of(List.of(string("Ann"))), convert(data).getRecords());
+    }
+
+    @Test
+    public void lookupFileRecordIsSkipped() {
+        byte[] data = AppleWorksDatabaseBuilder.wide("Name", "Kind")
+                .rule(2, 0x01, 0x02, 0x03)
+                .lookup("/LOOKUP.DB")
+                .background("Card", 3)
+                .record("Ann", "Finch")
+                .build();
+        assertEquals(List.of(List.of(string("Ann"), string("Finch"))), convert(data).getRecords());
+    }
+
+    private static DatabaseCaptureHandler convert(byte[] data) {
+        DatabaseCaptureHandler capture = new DatabaseCaptureHandler();
+        new AppleWorksDatabaseConverter(DataBuffer.wrap(data)).convert(capture);
+        return capture;
+    }
+
+    public CapturedValue date4(int year, int month, int day) {
+        final LocalDate localDate = LocalDate.of(year, month, day);
+        return new CapturedValue(localDate, AppleWorksDatabaseConverter.FULL_YEAR_DATE_FORMATTER.format(localDate));
     }
 
     public CapturedValue string(String value) {

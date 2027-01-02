@@ -31,7 +31,10 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
     private final DataBuffer data;
 
     public AppleWorksWordProcessorConverter(FileEntry fileEntry) {
-        this.data = fileEntry.getDataFork();
+        this(fileEntry.getDataFork());
+    }
+    public AppleWorksWordProcessorConverter(DataBuffer data) {
+        this.data = data;
     }
 
     /// Convert the document using the given event handler callback.
@@ -66,6 +69,9 @@ public class AppleWorksWordProcessorConverter implements WordProcessorConverter 
                             int ch = record.getUnsignedByte(i + 2);
                             if (ch >= 0x20) {
                                 sb.append(AppleCharacterSet.forMouseTextChar(ch));
+                            } else if (ch == 0x16) {
+                                // Tab; the tab fill bytes ($17) that may follow it are not output.
+                                sb.append('\t');
                             } else {
                                 if (!sb.isEmpty()) {
                                     handler.text(sb.toString());
