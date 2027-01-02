@@ -217,6 +217,79 @@ public class DosFormatDisk extends FormattedDisk {
 	}
 	
 	/**
+	 * Move the named entries to the front of the catalog, in the order given; the other files
+	 * keep their order after them, then deleted entries (kept, so they can still be undeleted),
+	 * then empty slots. No file data moves.
+	 *
+	 * @param namesFirst file names, matched in any case; each must name one file
+	 */
+	public void reorderCatalog(List<String> namesFirst) throws DiskException {
+		final int entryLength = DosFileEntry.FILE_DESCRIPTIVE_ENTRY_LENGTH;
+		byte[] vtoc = readVtoc();
+		int track = AppleUtil.getUnsignedByte(vtoc[1]);
+		int sector = AppleUtil.getUnsignedByte(vtoc[2]);
+		Map<Coordinate.TrackAndSectorCoordinate, byte[]> sectors = new LinkedHashMap<>();
+		List<int[]> slots = new ArrayList<>();
+		while (sector != 0) {
+			Coordinate.TrackAndSectorCoordinate address = Coordinate.trackAndSector(track, sector);
+			if (sectors.containsKey(address)) {
+				throw new DiskCorruptException(this.getFilename(), DiskCorruptException.Kind.RECURSIVE_DIRECTORY_STRUCTURE, address);
+			}
+			byte[] catalogSector = readSector(track, sector);
+			sectors.put(address, catalogSector);
+			for (int offset = 0x0b; offset + entryLength <= 0x100; offset += entryLength) {
+				slots.add(new int[] { track, sector, offset });
+			}
+			track = AppleUtil.getUnsignedByte(catalogSector[1]);
+			sector = AppleUtil.getUnsignedByte(catalogSector[2]);
+		}
+		List<byte[]> active = new ArrayList<>();
+		List<byte[]> deleted = new ArrayList<>();
+		for (int[] slot : slots) {
+			byte[] catalogSector = sectors.get(Coordinate.trackAndSector(slot[0], slot[1]));
+			byte[] entry = Arrays.copyOfRange(catalogSector, slot[2], slot[2] + entryLength);
+			int first = AppleUtil.getUnsignedByte(entry[0]);
+			if (first == 0xff) deleted.add(entry);
+			else if (first != 0) active.add(entry);
+		}
+		List<byte[]> ordered = new ArrayList<>();
+		for (String name : namesFirst) {
+			byte[] match = null;
+			for (byte[] entry : active) {
+				if (catalogName(entry).equalsIgnoreCase(name.trim())) {
+					match = entry;
+					break;
+				}
+			}
+			if (match == null) {
+				throw new IllegalArgumentException(String.format(
+						"'%s' is not in the catalog, or is named twice.", name));
+			}
+			active.remove(match);
+			ordered.add(match);
+		}
+		ordered.addAll(active);
+		ordered.addAll(deleted);
+		for (int i = 0; i < slots.size(); i++) {
+			int[] slot = slots.get(i);
+			byte[] entry = i < ordered.size() ? ordered.get(i) : new byte[entryLength];
+			System.arraycopy(entry, 0, sectors.get(Coordinate.trackAndSector(slot[0], slot[1])), slot[2], entryLength);
+		}
+		for (Map.Entry<Coordinate.TrackAndSectorCoordinate, byte[]> entry : sectors.entrySet()) {
+			writeSector(entry.getKey().track(), entry.getKey().sector(), entry.getValue());
+		}
+	}
+
+	/** A catalog entry's file name: 30 characters from offset 3, high bits off, trailing spaces gone. */
+	private static String catalogName(byte[] entry) {
+		StringBuilder name = new StringBuilder();
+		for (int i = 3; i < 3 + 30; i++) {
+			name.append((char) (entry[i] & 0x7f));
+		}
+		return name.toString().stripTrailing();
+	}
+
+	/**
 	 * Create a FileEntry.
 	 */
 	public DosFileEntry createFile() throws DiskFullException {
@@ -323,6 +396,89 @@ public class DosFormatDisk extends FormattedDisk {
 	}
 
 	/**
+	 * DOS 3.3 has no volume name, only a volume number from 1 to 254, which CATALOG shows
+	 * as DISK VOLUME n. This sets the number kept in the VTOC from the digits of the given
+	 * text ("200", or "DISK VOLUME 200").
+	 * @throws IllegalArgumentException if there is no number from 1 to 254
+	 */
+	@Override
+	public void setDiskName(String volumeName) {
+		String digits = volumeName == null ? "" : volumeName.replaceAll("[^0-9]", "");
+		if (digits.isEmpty() || digits.length() > 3) {
+			throw new IllegalArgumentException("A DOS 3.3 volume is a number from 1 to 254.");
+		}
+		setVolumeNumber(Integer.parseInt(digits));
+	}
+
+	/** The volume number kept in the VTOC. */
+	public int getVolumeNumber() {
+		return AppleUtil.getUnsignedByte(readVtoc()[0x06]);
+	}
+
+	/**
+	 * Set the volume number kept in the VTOC (1 to 254). A disk image without address
+	 * fields (.dsk, .do, .po) gets them from the emulator that reads it, and some emulators
+	 * use 254 whatever the VTOC says.
+	 */
+	public void setVolumeNumber(int volumeNumber) {
+		if (volumeNumber < 1 || volumeNumber > 254) {
+			throw new IllegalArgumentException("A DOS 3.3 volume is a number from 1 to 254.");
+		}
+		byte[] vtoc = readVtoc();
+		vtoc[0x06] = (byte) volumeNumber;
+		writeVtoc(vtoc);
+	}
+
+	/** Where DOS 3.3 keeps the name of the program it runs at boot (INIT HELLO): track 1, sector 9, at $75. */
+	private static final int STARTUP_TRACK = 1, STARTUP_SECTOR = 9, STARTUP_OFFSET = 0x75, STARTUP_LENGTH = 30;
+
+	/**
+	 * The name of the program DOS 3.3 runs when this disk boots (the name given to INIT),
+	 * when the disk holds a DOS 3.3 image; empty otherwise, as on a disk with no DOS on it.
+	 */
+	public Optional<String> getStartupProgram() {
+		if (getSectors() != 16 || getTracks() < 3 || catalogTrack == STARTUP_TRACK) {
+			return Optional.empty();
+		}
+		byte[] boot = readSector(0, 0);
+		if (boot[0] != 0x01) {
+			return Optional.empty();
+		}
+		byte[] sector = readSector(STARTUP_TRACK, STARTUP_SECTOR);
+		StringBuilder name = new StringBuilder();
+		for (int i = 0; i < STARTUP_LENGTH; i++) {
+			int b = AppleUtil.getUnsignedByte(sector[STARTUP_OFFSET + i]);
+			if (b < 0xa0 || b == 0xff) {
+				return Optional.empty();
+			}
+			name.append((char) (b & 0x7f));
+		}
+		String trimmed = name.toString().stripTrailing();
+		return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+	}
+
+	/**
+	 * Change the name of the program DOS 3.3 runs at boot. The name is made a valid file name
+	 * first; the file need not exist (DOS then shows FILE NOT FOUND at boot).
+	 * @throws IllegalStateException if the disk holds no DOS 3.3 image
+	 */
+	public void setStartupProgram(String filename) {
+		if (getStartupProgram().isEmpty()) {
+			throw new IllegalStateException("This disk does not hold DOS 3.3, so it runs no program at boot.");
+		}
+		if (filename == null || filename.isBlank()) {
+			throw new IllegalArgumentException("A name is needed.");
+		}
+		String name = getSuggestedFilename(filename.strip());
+		byte[] sector = readSector(STARTUP_TRACK, STARTUP_SECTOR);
+		for (int i = 0; i < STARTUP_LENGTH; i++) {
+			char c = i < name.length() ? name.charAt(i) : ' ';
+			sector[STARTUP_OFFSET + i] = (byte) (c | 0x80);
+		}
+		writeSector(STARTUP_TRACK, STARTUP_SECTOR, sector);
+	}
+
+	/**
 	 * Return the VTOC (Volume Table Of Contents).
 	 */
 	public byte[] readVtoc() {
@@ -398,6 +554,7 @@ public class DosFormatDisk extends FormattedDisk {
 		list.add(new DiskInformation(textBundle.get("DosFormatDisk.UsedSectors"), getUsedSectors())); //$NON-NLS-1$
 		list.add(new DiskInformation(textBundle.get("DosFormatDisk.TracksOnDisk"), getTracks())); //$NON-NLS-1$
 		list.add(new DiskInformation(textBundle.get("DosFormatDisk.SectorsOnDisk"), getSectors())); //$NON-NLS-1$
+        getStartupProgram().ifPresent(name -> list.add(new DiskInformation("Startup Program", name)));
         if (catalogTrack != CATALOG_TRACK) {
             list.add(new DiskInformation("Catalog Track (non-standard)", catalogTrack));
         }

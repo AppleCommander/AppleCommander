@@ -20,6 +20,7 @@
 package io.github.applecommander.acx.command;
 
 import com.webcodepro.applecommander.storage.FormattedDisk;
+import com.webcodepro.applecommander.storage.os.dos33.DosFormatDisk;
 import com.webcodepro.applecommander.storage.os.pascal.PascalFormatDisk;
 import com.webcodepro.applecommander.storage.os.prodos.ProdosFormatDisk;
 import io.github.applecommander.acx.base.ReadWriteDiskCommandOptions;
@@ -28,21 +29,23 @@ import picocli.CommandLine.Parameters;
 
 import java.util.logging.Logger;
 
-@Command(name = "rename-disk", description = "Rename volume of a disk image.")
+@Command(name = "rename-disk", description = { "Rename volume of a disk image.",
+        "A DOS 3.3 volume has no name, only a number from 1 to 254: give the number." })
 public class RenameDiskCommand extends ReadWriteDiskCommandOptions {
     private static final Logger LOG = Logger.getLogger(RenameDiskCommand.class.getName());
     
-    @Parameters(description = "Disk name.")
+    @Parameters(description = "Disk name, or a DOS 3.3 volume number.")
     private String diskName;
 
     @Override
     public int handleCommand() {
 		FormattedDisk formattedDisk = selectedDisks().getFirst();
-    	if (formattedDisk instanceof ProdosFormatDisk || formattedDisk instanceof PascalFormatDisk) {
+    	if (formattedDisk instanceof ProdosFormatDisk || formattedDisk instanceof PascalFormatDisk
+    			|| formattedDisk instanceof DosFormatDisk) {
 			formattedDisk.setDiskName(diskName);
 	    	return 0;
     	} else {
-    		LOG.warning("Disk must be ProDOS or Pascal.");
+    		LOG.warning("Disk must be DOS 3.3, ProDOS or Pascal.");
     		return 1;
     	}
     }

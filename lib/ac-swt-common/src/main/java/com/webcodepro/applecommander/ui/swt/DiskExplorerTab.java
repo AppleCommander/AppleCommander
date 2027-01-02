@@ -36,6 +36,8 @@ import com.webcodepro.applecommander.ui.UiBundle;
 import com.webcodepro.applecommander.ui.UserPreferences;
 import com.webcodepro.applecommander.ui.swt.util.DropDownSelectionListener;
 import com.webcodepro.applecommander.ui.swt.util.ImageManager;
+import com.webcodepro.applecommander.ui.swt.util.FileCopier;
+import com.webcodepro.applecommander.ui.swt.util.NameRules;
 import com.webcodepro.applecommander.ui.swt.util.SwtUtil;
 import com.webcodepro.applecommander.ui.swt.wizard.exportfile.ExportWizard;
 import com.webcodepro.applecommander.ui.swt.wizard.importfile.ImportWizard;
@@ -54,6 +56,7 @@ import org.applecommander.source.DataBufferSource;
 import org.applecommander.source.Source;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabFolder;
+import org.eclipse.swt.dnd.*;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.events.*;
@@ -98,6 +101,8 @@ public class DiskExplorerTab {
 	private SashForm sashForm;
 	private Tree directoryTree;
 	private Table fileTable;
+	/** True while the file list is sorted by a column, so it is not in catalog order. */
+	private boolean sortedByColumn;
 	private ToolBar toolBar;
 	private ToolItem standardFormatToolItem;
 	private ToolItem nativeFormatToolItem;
@@ -209,6 +214,7 @@ public class DiskExplorerTab {
 		directoryTree.addListener(SWT.KeyUp, createToolbarCommandHandler());
 
 		fileTable = new Table(sashForm, SWT.MULTI | SWT.FULL_SELECTION | SWT.BORDER);
+		addDragAndDrop(fileTable);
 		fileTable.setHeaderVisible(true);
 
 		sashForm.setWeights(new int[] {1,2});
@@ -304,11 +310,29 @@ public class DiskExplorerTab {
 		item.setText(textBundle.get("CreateDirectoryMenuItem")); //$NON-NLS-1$
 		item.addSelectionListener(new SelectionAdapter() {
 			public void widgetSelected(SelectionEvent event) {
-				// FIXME need to create directory
+				createDirectory();
 			}
 		});
 		item.setEnabled(disks[0].canCreateDirectories());
-		
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("RenameVolumeMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				renameVolume();
+			}
+		});
+		item.setEnabled(NameRules.canRenameVolume(disks[0]));
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("StartupProgramMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				changeStartupProgram();
+			}
+		});
+		item.setEnabled(disks[0] instanceof DosFormatDisk dos && dos.getStartupProgram().isPresent());
+
 		item = new MenuItem(menu, SWT.SEPARATOR);
 
 		item = new MenuItem(menu, SWT.CASCADE);
@@ -358,6 +382,13 @@ public class DiskExplorerTab {
 				// Delete File
 				subItems[6].setEnabled(getDisk(0).canDeleteFile()
 					&& fileEntry != null && !fileEntry.isDeleted());
+				// Rename File
+				subItems[7].setEnabled(getDisk(0).canCreateFile()
+					&& fileEntry != null && !fileEntry.isDeleted());
+				// Move Up, Move Down (catalog order)
+				boolean canMove = canReorderShownDirectory() && fileEntry != null && !fileEntry.isDeleted();
+				subItems[8].setEnabled(canMove);
+				subItems[9].setEnabled(canMove);
 			}
 		});
 		
@@ -407,8 +438,150 @@ public class DiskExplorerTab {
 				deleteFile();
 			}
 		});
-		
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("RenameFileMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				renameFile();
+			}
+		});
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("MoveUpMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				moveSelected(-1);
+			}
+		});
+
+		item = new MenuItem(menu, SWT.CASCADE);
+		item.setText(textBundle.get("MoveDownMenuItem")); //$NON-NLS-1$
+		item.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				moveSelected(1);
+			}
+		});
+
 		return menu;
+	}
+
+	/** The directory selected in the tree (a disk is its own root directory). */
+	private DirectoryEntry getSelectedDirectory() {
+		TreeItem[] selection = directoryTree.getSelection();
+		Object data = selection.length > 0 ? selection[0].getData() : null;
+		return data instanceof DirectoryEntry directory ? directory : disks[0];
+	}
+
+	/** Refresh the file list and the Save button after a change to the disk. */
+	private void afterNameChange() {
+		try {
+			changeCurrentFormat(currentFormat);
+		} catch (DiskException e) {
+			diskWindow.handle(e);
+		}
+		saveToolItem.setEnabled(true);
+	}
+
+	/** Ask for a name and create a directory in the directory selected in the tree. */
+	protected void createDirectory() {
+		DirectoryEntry directory = getSelectedDirectory();
+		FormattedDisk disk = directory.getFormattedDisk();
+		String typed = SwtUtil.askForName(shell, textBundle.get("CreateDirectoryTitle"), //$NON-NLS-1$
+				textBundle.get("CreateDirectoryPrompt"), ""); //$NON-NLS-1$ //$NON-NLS-2$
+		if (typed == null) return;
+		try {
+			String name = NameRules.fileName(disk, typed).orElse(null);
+			if (name == null) return;
+			if (NameRules.existing(directory, name, null).isPresent()) {
+				SwtUtil.showErrorDialog(shell, textBundle.get("CreateDirectoryTitle"), //$NON-NLS-1$
+						textBundle.format("NameExistsMessage", name)); //$NON-NLS-1$
+				return;
+			}
+			DirectoryEntry created = directory.createDirectory(name);
+			TreeItem parentItem = directoryTree.getSelection().length > 0
+					? directoryTree.getSelection()[0] : directoryTree.getItems()[0];
+			TreeItem item = new TreeItem(parentItem, SWT.BORDER);
+			item.setText(((FileEntry) created).getFilename());
+			item.setData(created);
+			parentItem.setExpanded(true);
+			afterNameChange();
+		} catch (DiskException | RuntimeException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("CreateDirectoryTitle"), e.getMessage()); //$NON-NLS-1$
+		}
+	}
+
+	/** Ask for a new volume name for the disk selected in the tree (ProDOS and Pascal), or a DOS 3.3 volume number. */
+	protected void renameVolume() {
+		FormattedDisk disk = getSelectedDirectory().getFormattedDisk();
+		if (!NameRules.canRenameVolume(disk)) return;
+		boolean dos = disk instanceof DosFormatDisk;
+		String typed = SwtUtil.askForName(shell, textBundle.get("RenameVolumeTitle"), //$NON-NLS-1$
+				textBundle.get(dos ? "RenameVolumeDosPrompt" : "RenameVolumePrompt"), //$NON-NLS-1$ //$NON-NLS-2$
+				dos ? Integer.toString(((DosFormatDisk) disk).getVolumeNumber()) : disk.getDiskName().replace("/", "")); //$NON-NLS-1$ //$NON-NLS-2$
+		if (typed == null) return;
+		String name = NameRules.volumeName(disk, typed).orElse(null);
+		if (name == null) return;
+		try {
+			disk.setDiskName(name);
+		} catch (IllegalArgumentException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("RenameVolumeTitle"), e.getMessage()); //$NON-NLS-1$
+			return;
+		}
+		for (TreeItem item : directoryTree.getItems()) {
+			if (item.getData() == disk) item.setText(disk.getDiskName());
+		}
+		afterNameChange();
+	}
+
+	/** Ask for the program a DOS 3.3 disk runs when it boots (the name given to INIT). */
+	protected void changeStartupProgram() {
+		if (!(getSelectedDirectory().getFormattedDisk() instanceof DosFormatDisk disk)) return;
+		String current = disk.getStartupProgram().orElse(null);
+		if (current == null) return;
+		String typed = SwtUtil.askForName(shell, textBundle.get("StartupProgramTitle"), //$NON-NLS-1$
+				textBundle.get("StartupProgramPrompt"), current); //$NON-NLS-1$
+		if (typed == null || typed.isBlank()) return;
+		disk.setStartupProgram(typed);
+		afterNameChange();
+	}
+
+	/** Ask for a new name for the file selected in the file list. */
+	protected void renameFile() {
+		FileEntry fileEntry = getSelectedFileEntry();
+		if (fileEntry == null) return;
+		DirectoryEntry directory = getSelectedDirectory();
+		FormattedDisk disk = fileEntry.getFormattedDisk();
+		String typed = SwtUtil.askForName(shell, textBundle.get("RenameFileTitle"), //$NON-NLS-1$
+				textBundle.format("RenameFilePrompt", fileEntry.getFilename().trim()), //$NON-NLS-1$
+				fileEntry.getFilename().trim());
+		if (typed == null) return;
+		try {
+			String name = NameRules.fileName(disk, typed).orElse(null);
+			if (name == null || name.equals(fileEntry.getFilename().trim())) return;
+			if (NameRules.existing(directory, name, fileEntry).isPresent()) {
+				SwtUtil.showErrorDialog(shell, textBundle.get("RenameFileTitle"), //$NON-NLS-1$
+						textBundle.format("NameExistsMessage", name)); //$NON-NLS-1$
+				return;
+			}
+			fileEntry.setFilename(name);
+			if (fileEntry.isDirectory()) {
+				renameTreeItem(directoryTree.getItems(), fileEntry);
+			}
+			afterNameChange();
+		} catch (DiskException | RuntimeException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("RenameFileTitle"), e.getMessage()); //$NON-NLS-1$
+		}
+	}
+
+	private void renameTreeItem(TreeItem[] items, FileEntry entry) {
+		for (TreeItem item : items) {
+			if (item.getData() == entry) {
+				item.setText(entry.getFilename());
+				return;
+			}
+			renameTreeItem(item.getItems(), entry);
+		}
 	}
 	/**
 	 * Construct the popup menu for the view as right-click option.
@@ -852,11 +1025,13 @@ public class DiskExplorerTab {
 	 * Display files in the fileTable.
 	 */
 	protected void fillFileTable(List<FileEntry> fileList) {
+		sortedByColumn = false;
 		int[] weights = sashForm.getWeights();
 
 		if (formatChanged) {
 			fileTable.dispose();
 			fileTable = new Table(sashForm, SWT.MULTI | SWT.FULL_SELECTION | SWT.BORDER);
+			addDragAndDrop(fileTable);
 			fileTable.addListener(SWT.KeyUp, createFileKeyboardHandler());
 			fileTable.addListener(SWT.KeyUp, createToolbarCommandHandler());
 			fileTable.setHeaderVisible(true);
@@ -1145,6 +1320,7 @@ public class DiskExplorerTab {
 	protected void sortFileTable(int columnIndex) {
 		Collections.sort(currentFileList, new FileEntryComparator(columnIndex, currentFormat));
 		fillFileTable(currentFileList);
+		sortedByColumn = true;
 	}
 	/**
 	 * Helper function for building fileTree.
@@ -1717,6 +1893,233 @@ public class DiskExplorerTab {
 			fileEntry = (FileEntry) fileTable.getItem(fileTable.getSelectionIndex()).getData();
 		}
 		return fileEntry;
+	}
+
+	/** The files being dragged from a disk window of this program, and the directory they came from. */
+	private static List<FileEntry> draggedFiles = List.of();
+	private static DirectoryEntry dragSourceDirectory;
+
+	/**
+	 * Drag files out of the file list (to another disk window, which copies them, or to the
+	 * desktop, which gets their data), and drop files into it (from another disk window, or
+	 * from the desktop, which imports them). Files go into the directory selected in the tree.
+	 */
+	private void addDragAndDrop(Table table) {
+		Transfer[] transfers = { DiskFilesTransfer.INSTANCE, FileTransfer.getInstance() };
+		DragSource source = new DragSource(table, DND.DROP_COPY | DND.DROP_MOVE);
+		source.setTransfer(transfers);
+		source.addDragListener(new DragSourceAdapter() {
+			public void dragStart(DragSourceEvent event) {
+				List<FileEntry> files = new ArrayList<>();
+				for (TableItem item : table.getSelection()) {
+					files.add((FileEntry) item.getData());
+				}
+				event.doit = !files.isEmpty() && getDisk(0).canReadFileData();
+				if (event.doit) {
+					draggedFiles = files;
+					dragSourceDirectory = getSelectedDirectory();
+				}
+			}
+			public void dragSetData(DragSourceEvent event) {
+				if (DiskFilesTransfer.INSTANCE.isSupportedType(event.dataType)) {
+					event.data = DiskFilesTransfer.TOKEN;
+				} else if (FileTransfer.getInstance().isSupportedType(event.dataType)) {
+					event.data = exportForDesktop(draggedFiles);
+				}
+			}
+			public void dragFinished(DragSourceEvent event) {
+				draggedFiles = List.of();
+				dragSourceDirectory = null;
+			}
+		});
+		// Alt+Up and Alt+Down move the selected entries in the catalog order.
+		table.addListener(SWT.KeyDown, event -> {
+			if ((event.stateMask & SWT.ALT) != 0 && (event.keyCode == SWT.ARROW_UP || event.keyCode == SWT.ARROW_DOWN)) {
+				moveSelected(event.keyCode == SWT.ARROW_UP ? -1 : 1);
+				event.doit = false;
+			}
+		});
+		DropTarget target = new DropTarget(table, DND.DROP_COPY | DND.DROP_MOVE | DND.DROP_DEFAULT);
+		target.setTransfer(transfers);
+		target.addDropListener(new DropTargetAdapter() {
+			public void dragEnter(DropTargetEvent event) {
+				dropDetail(event);
+			}
+			public void dragOver(DropTargetEvent event) {
+				dropDetail(event);
+			}
+			public void dragOperationChanged(DropTargetEvent event) {
+				dropDetail(event);
+			}
+			public void drop(DropTargetEvent event) {
+				dropFiles(event);
+			}
+		});
+	}
+
+	/** Show what a drop here would do: reorder (a line where the files go), copy, or nothing. */
+	private void dropDetail(DropTargetEvent event) {
+		if (isReorderDrag(event)) {
+			event.detail = DND.DROP_MOVE;
+			event.feedback = DND.FEEDBACK_INSERT_BEFORE | DND.FEEDBACK_SCROLL;
+		} else {
+			event.detail = canDrop(event) ? DND.DROP_COPY : DND.DROP_NONE;
+			event.feedback = DND.FEEDBACK_SCROLL;
+		}
+	}
+
+	/** True when files dragged from this list are over it again, and its order can change. */
+	private boolean isReorderDrag(DropTargetEvent event) {
+		return DiskFilesTransfer.INSTANCE.isSupportedType(event.currentDataType)
+				&& !draggedFiles.isEmpty() && dragSourceDirectory == getSelectedDirectory()
+				&& canReorderShownDirectory();
+	}
+
+	/** True when the directory shown can be put in another order and is listed in catalog order. */
+	private boolean canReorderShownDirectory() {
+		return !sortedByColumn && DirectoryOrder.canReorder(getSelectedDirectory());
+	}
+
+	/** How many listed entries (deleted ones left out) come before a row; null (past the last row) counts them all. */
+	private int namesBefore(TableItem item) {
+		int end = item == null ? fileTable.getItemCount() : fileTable.indexOf(item);
+		if (end < 0) end = fileTable.getItemCount();
+		int count = 0;
+		for (int i = 0; i < end; i++) {
+			if (!((FileEntry) fileTable.getItem(i).getData()).isDeleted()) count++;
+		}
+		return count;
+	}
+
+	private static List<String> namesOf(List<FileEntry> files) {
+		List<String> names = new ArrayList<>();
+		for (FileEntry file : files) {
+			if (!file.isDeleted()) names.add(file.getFilename().trim());
+		}
+		return names;
+	}
+
+	/** Move the selected entries one place up (-1) or down (+1) in the catalog. */
+	protected void moveSelected(int direction) {
+		if (!canReorderShownDirectory()) return;
+		List<FileEntry> selected = new ArrayList<>();
+		for (TableItem item : fileTable.getSelection()) selected.add((FileEntry) item.getData());
+		try {
+			DirectoryEntry directory = getSelectedDirectory();
+			reorder(directory, namesOf(selected), DirectoryOrder.step(DirectoryOrder.names(directory), namesOf(selected), direction));
+		} catch (DiskException e) {
+			diskWindow.handle(e);
+		}
+	}
+
+	/** Put the directory in a new order, reload the list and select the moved entries again. */
+	private void reorder(DirectoryEntry directory, List<String> moved, List<String> order) throws DiskException {
+		if (moved.isEmpty() || order.equals(DirectoryOrder.names(directory))) return;
+		try {
+			DirectoryOrder.apply(directory, order);
+		} catch (IllegalArgumentException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("ReorderErrorTitle"), e.getMessage()); //$NON-NLS-1$
+			return;
+		}
+		afterNameChange();
+		List<Integer> indexes = new ArrayList<>();
+		for (int i = 0; i < fileTable.getItemCount(); i++) {
+			FileEntry entry = (FileEntry) fileTable.getItem(i).getData();
+			if (!entry.isDeleted() && moved.stream().anyMatch(n -> n.equalsIgnoreCase(entry.getFilename().trim()))) indexes.add(i);
+		}
+		fileTable.setSelection(indexes.stream().mapToInt(Integer::intValue).toArray());
+	}
+
+	private boolean canDrop(DropTargetEvent event) {
+		FormattedDisk disk = getSelectedDirectory().getFormattedDisk();
+		if (!disk.canCreateFile() || !disk.canWriteFileData()) return false;
+		if (DiskFilesTransfer.INSTANCE.isSupportedType(event.currentDataType)) {
+			// Not onto the directory the files came from.
+			return !draggedFiles.isEmpty() && dragSourceDirectory != getSelectedDirectory();
+		}
+		return FileTransfer.getInstance().isSupportedType(event.currentDataType);
+	}
+
+	private void dropFiles(DropTargetEvent event) {
+		DirectoryEntry directory = getSelectedDirectory();
+		try {
+			FileCopier.Result result;
+			if (isReorderDrag(event)) {
+				List<String> moved = namesOf(draggedFiles);
+				reorder(directory, moved, DirectoryOrder.moved(DirectoryOrder.names(directory), moved,
+						namesBefore(event.item instanceof TableItem row ? row : null)));
+				return;
+			}
+			if (DiskFilesTransfer.INSTANCE.isSupportedType(event.currentDataType)) {
+				if (draggedFiles.isEmpty() || dragSourceDirectory == directory) return;
+				result = FileCopier.copy(directory, draggedFiles);
+			} else if (event.data instanceof String[] names) {
+				List<java.nio.file.Path> paths = new ArrayList<>();
+				for (String name : names) paths.add(java.nio.file.Path.of(name));
+				result = FileCopier.importFiles(directory, paths);
+			} else {
+				return;
+			}
+			if (!result.copied().isEmpty()) {
+				afterNameChange();
+			}
+			if (!result.skipped().isEmpty()) {
+				SwtUtil.showErrorDialog(shell, textBundle.get("DropSkippedTitle"), //$NON-NLS-1$
+						textBundle.format("DropSkippedMessage", String.join(", ", result.skipped()))); //$NON-NLS-1$ //$NON-NLS-2$
+			}
+			if (!result.typeChanges().isEmpty()) {
+				SwtUtil.showErrorDialog(shell, textBundle.get("DropTypesChangedTitle"), //$NON-NLS-1$
+						textBundle.format("DropTypesChangedMessage", String.join("\n", result.typeChanges()))); //$NON-NLS-1$ //$NON-NLS-2$
+			}
+		} catch (Exception e) {
+			afterNameChange();
+			SwtUtil.showErrorDialog(shell, textBundle.get("DropErrorTitle"), //$NON-NLS-1$
+					textBundle.format("ImportErrorMessage", String.valueOf(e.getMessage()))); //$NON-NLS-1$
+		}
+	}
+
+	/** Write the dragged files' data to a temporary folder for the desktop; folders are left out. */
+	private String[] exportForDesktop(List<FileEntry> files) {
+		List<String> paths = new ArrayList<>();
+		try {
+			java.nio.file.Path folder = java.nio.file.Files.createTempDirectory("AppleCommander-drag-");
+			folder.toFile().deleteOnExit();
+			for (FileEntry file : files) {
+				if (file.isDirectory() || file.isDeleted()) continue;
+				String name = file.getFilename().trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+				if (name.isEmpty()) name = "FILE";
+				java.nio.file.Path path = folder.resolve(name);
+				for (int n = 2; java.nio.file.Files.exists(path); n++) path = folder.resolve(name + " (" + n + ")");
+				java.nio.file.Files.write(path, file.getFileData());
+				path.toFile().deleteOnExit();
+				paths.add(path.toString());
+			}
+		} catch (java.io.IOException e) {
+			SwtUtil.showErrorDialog(shell, textBundle.get("DropErrorTitle"), e.getMessage()); //$NON-NLS-1$
+		}
+		return paths.toArray(new String[0]);
+	}
+
+	/** Marks a drag of files from a disk window of this program; the files themselves stay in {@link #draggedFiles}. */
+	private static final class DiskFilesTransfer extends ByteArrayTransfer {
+		static final DiskFilesTransfer INSTANCE = new DiskFilesTransfer();
+		static final String TOKEN = "files"; //$NON-NLS-1$
+		private static final String TYPE_NAME = "application/x-applecommander-swt-files"; //$NON-NLS-1$
+		private static final int TYPE_ID = registerType(TYPE_NAME);
+
+		protected String[] getTypeNames() {
+			return new String[] { TYPE_NAME };
+		}
+		protected int[] getTypeIds() {
+			return new int[] { TYPE_ID };
+		}
+		protected void javaToNative(Object object, TransferData transferData) {
+			super.javaToNative(TOKEN.getBytes(java.nio.charset.StandardCharsets.US_ASCII), transferData);
+		}
+		protected Object nativeToJava(TransferData transferData) {
+			Object bytes = super.nativeToJava(transferData);
+			return bytes == null ? null : TOKEN;
+		}
 	}
 	/**
 	 * Internal class that controls printing of a file listing.
