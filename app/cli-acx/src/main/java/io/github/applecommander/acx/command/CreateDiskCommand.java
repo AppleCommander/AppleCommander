@@ -19,6 +19,7 @@
  */
 package io.github.applecommander.acx.command;
 
+import com.webcodepro.applecommander.storage.DiskConstants;
 import com.webcodepro.applecommander.storage.DiskFactory;
 import com.webcodepro.applecommander.storage.Disks;
 import com.webcodepro.applecommander.storage.FormattedDisk;
@@ -84,13 +85,31 @@ public class CreateDiskCommand extends ReusableCommandOptions {
         LOG.info(() -> String.format("Creating %s image of type %s (%s).", 
                 DataSizeConverter.format(correctedSize), systemType, actualOrderType));
     	
-        Source source = DataBufferSource.create(correctedSize, imageName).get();
-        BlockDevice blockDevice = new ProdosOrderedBlockDevice(source, BlockDevice.STANDARD_BLOCK_SIZE);
+        // A nibble image holds 35 tracks of 6,656 nibbles, not 140K of sectors. Its sectors are
+        // in physical order, so each operating system gets them through its own skew, the same
+        // way DiskFactory reads a nibble image back.
+        TrackSectorDevice nibbleDevice = null;
+        Source source;
+        BlockDevice blockDevice;
+        if (actualOrderType == OrderType.NIBBLE) {
+            if (correctedSize != DiskConstants.APPLE_140KB_DISK) {
+                throw new RuntimeException(String.format("Nibble order is only available for 140K disks, not %s.",
+                        DataSizeConverter.format(correctedSize)));
+            }
+            source = DataBufferSource.create(DiskConstants.APPLE_140KB_NIBBLE_DISK, imageName).get();
+            nibbleDevice = TrackSectorNibbleDevice.create(new NibbleImage(source), 16);
+            blockDevice = new TrackSectorToBlockAdapter(SkewedTrackSectorDevice.physicalToPascalSkew(nibbleDevice),
+                    TrackSectorToBlockAdapter.BlockStyle.PRODOS);
+        }
+        else {
+            source = DataBufferSource.create(correctedSize, imageName).get();
+            blockDevice = new ProdosOrderedBlockDevice(source, BlockDevice.STANDARD_BLOCK_SIZE);
+        }
     	FormattedDisk[] disks = switch (systemType) {
             case DOS -> {
                 TrackSectorDevice sectorDevice = switch (actualOrderType) {
                     case DOS -> new OrderedTrackSectorDevice(source, SectorOrder.DOS);
-                    case NIBBLE -> TrackSectorNibbleDevice.create(new NibbleImage(source), 16);
+                    case NIBBLE -> SkewedTrackSectorDevice.physicalToDosSkew(nibbleDevice);
                     case PRODOS -> new BlockToTrackSectorAdapter(blockDevice, new ProdosBlockToTrackSectorAdapterStrategy());
                 };
                 yield DosFormatDisk.create(imageName, sectorDevice);

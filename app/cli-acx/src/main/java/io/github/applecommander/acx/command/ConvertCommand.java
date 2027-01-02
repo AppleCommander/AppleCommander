@@ -25,12 +25,16 @@ import com.webcodepro.applecommander.storage.FormattedDisk;
 import com.webcodepro.applecommander.storage.Sources;
 import io.github.applecommander.acx.base.ReusableCommandOptions;
 import org.applecommander.source.Source;
-import org.applecommander.util.BackupStrategy;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.util.zip.GZIPOutputStream;
 
 @Command(name = "convert", description = 
             "Uncompress a ShrinkIt or Binary II file; "
@@ -52,13 +56,35 @@ public class ConvertCommand extends ReusableCommandOptions {
         if (targetFile.exists() && !overwriteFlag) {
             throw new RuntimeException("File exists and overwriting not enabled.");
         }
+        File archiveFile = new File(archiveName);
+        if (!archiveFile.isFile()) {
+            throw new RuntimeException(String.format("Archive '%s' does not exist.", archiveName));
+        }
 
-        Source source = Sources.create(targetFile).orElseThrow();
+        Source source = Sources.create(archiveFile).orElseThrow(() -> new RuntimeException(
+                String.format("Unable to read '%s'.", archiveName)));
         DiskFactory.Context ctx = Disks.inspect(source);
+        if (ctx.disks.isEmpty()) {
+            throw new RuntimeException(String.format("No disk image was found in '%s'.", archiveName));
+        }
         FormattedDisk disk = ctx.disks.getFirst();
-        disk.setFilename(diskName);
-        saveDisk(disk, BackupStrategy.none());
+        // Write the disk's own data: the plain blocks or sectors, without the archive or image
+        // container (ShrinkIt, Binary II, DiskCopy) it came from.
+        byte[] data = disk.getSource().readAllBytes().asBytes();
+        try (OutputStream output = open(targetFile)) {
+            output.write(data);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
 
         return 0;
+    }
+
+    private static OutputStream open(File file) throws IOException {
+        OutputStream output = new FileOutputStream(file);
+        if (file.getName().toLowerCase().endsWith(".gz")) {
+            output = new GZIPOutputStream(output);
+        }
+        return output;
     }
 }
