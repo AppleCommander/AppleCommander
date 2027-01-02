@@ -19,6 +19,7 @@
  */
 package com.webcodepro.applecommander.storage;
 
+import org.applecommander.archive.shrinkit.EmbeddedNufxArchive;
 import org.applecommander.hint.Hint;
 import org.applecommander.source.DataBufferSource;
 import org.applecommander.source.Source;
@@ -56,9 +57,18 @@ public class ShrinkitSourceFactory implements Source.Factory {
                 nufx = magic.matches(i, NUFX_ID);
                 bxy = magic.matches(i, BXY_ID);
             }
+            Source archive = source;
+            if (!nufile && !nufx && !bxy) {
+                // A self-extracting archive (.sea): the archive follows a GS/OS load file.
+                Optional<Source> embedded = EmbeddedNufxArchive.extract(source);
+                if (embedded.isPresent()) {
+                    archive = embedded.get();
+                    nufile = true;
+                }
+            }
             if (nufile || nufx || bxy) {
                 try {
-                    byte[] imageData = unpackSHKFile(source.getName(), source, requestedBlockSize);
+                    byte[] imageData = unpackSHKFile(source.getName(), archive, requestedBlockSize);
                     Source shkSource = DataBufferSource.create(imageData, source.getName() + ".po")
                             .hints(Hint.PRODOS_BLOCK_ORDER, Hint.ORIGIN_SHRINKIT)
                             .information(InformationGroup.builder("Source")
