@@ -31,7 +31,10 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
     private final DataBuffer data;
 
     public AppleWorksGSWordProcessorConverter(FileEntry fileEntry) {
-        this.data = fileEntry.getDataFork();
+        this(fileEntry.getDataFork());
+    }
+    public AppleWorksGSWordProcessorConverter(DataBuffer data) {
+        this.data = data;
     }
 
     /// Convert the document using the given event handler callback.
@@ -45,12 +48,17 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         // Each of the 3 sections are structured the same and handled identically.
         // We capture the body to allow the header and footer to be defined before the
         // document gets rendered.
+        // The body is replayed even when a later chunk is damaged, so a file cut short
+        // in its header or footer still gives its text; the error is then passed on.
         WordProcessorCapture captureHandler = new WordProcessorCapture();
         captureHandler.name("AppleWorks GS");
-        processSection(captureHandler, DocumentSection.BODY);
-        processSection(handler, DocumentSection.HEADER);
-        processSection(handler, DocumentSection.FOOTER);
-        captureHandler.replay(handler, false);
+        try {
+            processSection(captureHandler, DocumentSection.BODY);
+            processSection(handler, DocumentSection.HEADER);
+            processSection(handler, DocumentSection.FOOTER);
+        } finally {
+            captureHandler.replay(handler, false);
+        }
     }
 
     public void processSection(EventHandler handler, DocumentSection section) {
@@ -65,7 +73,7 @@ public class AppleWorksGSWordProcessorConverter implements WordProcessorConverte
         final int maxRulerNum = saveArrays.stream()
                 .filter(sa -> sa.attributes() == 0)
                 .mapToInt(SaveArray::rulerNum)
-                .max().orElseThrow() + 1;
+                .max().orElse(-1) + 1;
         // Rulers
         List<Ruler> rulers = readRulers(section, data, maxRulerNum);
         // Text Blocks
