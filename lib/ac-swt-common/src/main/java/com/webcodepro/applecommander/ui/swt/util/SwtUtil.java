@@ -29,7 +29,13 @@ import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.printing.PrintDialog;
 import org.eclipse.swt.printing.Printer;
 import org.eclipse.swt.printing.PrinterData;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
 
@@ -121,6 +127,41 @@ public class SwtUtil {
 	public static void showSystemErrorDialog(Shell shell, Throwable throwable) {
 		showErrorDialog(shell, textBundle.get("SystemErrorTitle"), //$NON-NLS-1$
 			textBundle.format("SystemErrorMessage", throwable.getMessage())); //$NON-NLS-1$
+	}
+
+	/**
+	 * Ask for a name in a small modal dialog. Returns what was typed, or null when canceled.
+	 */
+	public static String askForName(Shell parent, String title, String prompt, String initial) {
+		Shell dialog = new Shell(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+		dialog.setText(title);
+		dialog.setLayout(new GridLayout(2, false));
+		Label label = new Label(dialog, SWT.NONE);
+		label.setText(prompt);
+		label.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+		Text text = new Text(dialog, SWT.BORDER | SWT.SINGLE);
+		text.setText(initial == null ? "" : initial); //$NON-NLS-1$
+		text.selectAll();
+		GridData textData = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1);
+		textData.widthHint = 260;
+		text.setLayoutData(textData);
+		String[] result = { null };
+		Button ok = new Button(dialog, SWT.PUSH);
+		ok.setText(textBundle.get("OkButton")); //$NON-NLS-1$
+		ok.setLayoutData(new GridData(SWT.END, SWT.CENTER, true, false));
+		ok.addListener(SWT.Selection, _ -> { result[0] = text.getText(); dialog.close(); });
+		Button cancel = new Button(dialog, SWT.PUSH);
+		cancel.setText(textBundle.get("CancelButton")); //$NON-NLS-1$
+		cancel.addListener(SWT.Selection, _ -> dialog.close());
+		dialog.setDefaultButton(ok);
+		dialog.pack();
+		center(parent, dialog);
+		dialog.open();
+		Display display = parent.getDisplay();
+		while (!dialog.isDisposed()) {
+			if (!display.readAndDispatch()) display.sleep();
+		}
+		return result[0];
 	}
 
 	/**

@@ -62,6 +62,7 @@ import java.util.logging.Logger;
             ProofCommand.class,
             ReadCommand.class,
             RenameFileCommand.class,
+            ReorderCommand.class,
             RenameDiskCommand.class,
             RmdirCommand.class,
             ScanCommand.class,

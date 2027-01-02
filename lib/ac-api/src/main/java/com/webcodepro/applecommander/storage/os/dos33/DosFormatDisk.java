@@ -217,6 +217,79 @@ public class DosFormatDisk extends FormattedDisk {
 	}
 	
 	/**
+	 * Move the named entries to the front of the catalog, in the order given; the other files
+	 * keep their order after them, then deleted entries (kept, so they can still be undeleted),
+	 * then empty slots. No file data moves.
+	 *
+	 * @param namesFirst file names, matched in any case; each must name one file
+	 */
+	public void reorderCatalog(List<String> namesFirst) throws DiskException {
+		final int entryLength = DosFileEntry.FILE_DESCRIPTIVE_ENTRY_LENGTH;
+		byte[] vtoc = readVtoc();
+		int track = AppleUtil.getUnsignedByte(vtoc[1]);
+		int sector = AppleUtil.getUnsignedByte(vtoc[2]);
+		Map<Coordinate.TrackAndSectorCoordinate, byte[]> sectors = new LinkedHashMap<>();
+		List<int[]> slots = new ArrayList<>();
+		while (sector != 0) {
+			Coordinate.TrackAndSectorCoordinate address = Coordinate.trackAndSector(track, sector);
+			if (sectors.containsKey(address)) {
+				throw new DiskCorruptException(this.getFilename(), DiskCorruptException.Kind.RECURSIVE_DIRECTORY_STRUCTURE, address);
+			}
+			byte[] catalogSector = readSector(track, sector);
+			sectors.put(address, catalogSector);
+			for (int offset = 0x0b; offset + entryLength <= 0x100; offset += entryLength) {
+				slots.add(new int[] { track, sector, offset });
+			}
+			track = AppleUtil.getUnsignedByte(catalogSector[1]);
+			sector = AppleUtil.getUnsignedByte(catalogSector[2]);
+		}
+		List<byte[]> active = new ArrayList<>();
+		List<byte[]> deleted = new ArrayList<>();
+		for (int[] slot : slots) {
+			byte[] catalogSector = sectors.get(Coordinate.trackAndSector(slot[0], slot[1]));
+			byte[] entry = Arrays.copyOfRange(catalogSector, slot[2], slot[2] + entryLength);
+			int first = AppleUtil.getUnsignedByte(entry[0]);
+			if (first == 0xff) deleted.add(entry);
+			else if (first != 0) active.add(entry);
+		}
+		List<byte[]> ordered = new ArrayList<>();
+		for (String name : namesFirst) {
+			byte[] match = null;
+			for (byte[] entry : active) {
+				if (catalogName(entry).equalsIgnoreCase(name.trim())) {
+					match = entry;
+					break;
+				}
+			}
+			if (match == null) {
+				throw new IllegalArgumentException(String.format(
+						"'%s' is not in the catalog, or is named twice.", name));
+			}
+			active.remove(match);
+			ordered.add(match);
+		}
+		ordered.addAll(active);
+		ordered.addAll(deleted);
+		for (int i = 0; i < slots.size(); i++) {
+			int[] slot = slots.get(i);
+			byte[] entry = i < ordered.size() ? ordered.get(i) : new byte[entryLength];
+			System.arraycopy(entry, 0, sectors.get(Coordinate.trackAndSector(slot[0], slot[1])), slot[2], entryLength);
+		}
+		for (Map.Entry<Coordinate.TrackAndSectorCoordinate, byte[]> entry : sectors.entrySet()) {
+			writeSector(entry.getKey().track(), entry.getKey().sector(), entry.getValue());
+		}
+	}
+
+	/** A catalog entry's file name: 30 characters from offset 3, high bits off, trailing spaces gone. */
+	private static String catalogName(byte[] entry) {
+		StringBuilder name = new StringBuilder();
+		for (int i = 3; i < 3 + 30; i++) {
+			name.append((char) (entry[i] & 0x7f));
+		}
+		return name.toString().stripTrailing();
+	}
+
+	/**
 	 * Create a FileEntry.
 	 */
 	public DosFileEntry createFile() throws DiskFullException {
