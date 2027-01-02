@@ -99,7 +99,7 @@ public class Nibble53Disk525Codec implements NibbleDiskCodec {
             }
         }
         checksum ^= readTranslateTable53[rawData.getUnsignedByte(RAW_BUFFER_SIZE)];
-        if (checksum != 0) return null;	// BAD DATA -- FIXME when logging is enabled
+        if (checksum != 0) return null;	// bad data: the caller reports the track and sector
         // Decode the data field
         // Note: This reads from these ranges and leaves two bytes that we use at end:
         // 0x00-0x33, 0x33-0x65, 0x66-0x98, 0x99-0xcb, 0xcc-0xfe, 0xff - unused
