@@ -551,7 +551,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 
 	/**
 	 * Get the data associated with the specified FileEntry.
-	 * Note that this could return a 16MB file!  Sparse files are not treated specially.
+	 * Note that this could return a 16MB file!  Sparse stretches (empty index entries) read as zeros.
 	 */
 	public byte[] getFileData(FileEntry fileEntry) {
 		if ( !(fileEntry instanceof ProdosFileEntry)) {
@@ -567,13 +567,17 @@ public class ProdosFormatDisk extends FormattedDisk {
 			getIndexBlockData(fileData, indexBlock, 0);
 		} else if (prodosEntry.isTreeFile()) {
 			byte[] masterIndexBlock = readBlock(prodosEntry.getKeyPointer());
-			int offset = 0;
+			// Each master index entry covers 256 blocks (128 KB) of the file. An empty
+			// entry is a sparse stretch that reads as zeros; the next entry still starts
+			// at its own place in the file.
+			int bytesPerIndexBlock = 0x100 * BLOCK_SIZE;
 			for (int i=0; i<0x100; i++) {
+				int offset = i * bytesPerIndexBlock;
+				if (offset >= fileData.length) break;
 				int blockNumber = AppleUtil.getWordValue(masterIndexBlock[i], masterIndexBlock[i+0x100]);
 				if (blockNumber > 0) {
-					// FIXME - this may break sparse files!
 					byte[] indexBlock = readBlock(blockNumber);
-					offset= getIndexBlockData(fileData, indexBlock, offset);
+					getIndexBlockData(fileData, indexBlock, offset);
 				}
 			}
 		} else {
