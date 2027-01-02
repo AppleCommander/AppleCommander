@@ -248,6 +248,13 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
             return DataBuffer.wrap(fileEntry.getFileData());
         }
         @Override
+        public Optional<DataBuffer> getResourceFork() {
+            if (fileEntry instanceof ProdosFileEntry prodos && prodos.isExtendedFile()) {
+                return Optional.of(DataBuffer.wrap(prodos.getResourceForkData()));
+            }
+            return Optional.empty();
+        }
+        @Override
         public ProdosAttributes getProdosAttributes() {
             ProdosAttributes.Builder builder = ProdosAttributes.builder()
                     .name(fileEntry.getFilename())

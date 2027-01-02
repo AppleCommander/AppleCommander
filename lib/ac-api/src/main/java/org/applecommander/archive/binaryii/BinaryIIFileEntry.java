@@ -91,13 +91,17 @@ public class BinaryIIFileEntry implements FileEntry, BinaryIIConstants {
     public int getFileType() {
         return header.getUnsignedByte(FILE_TYPE);
     }
+    /// The ProDOS name of the file type. The Binary II specification (Apple File Type Note
+    /// $E0/$8000) defines the File Type at +004 as "the closest equivalent ProDOS file type" for
+    /// files from any operating system; the native code is kept separately, see
+    /// [#getNativeFileTypeText()].
     public String getFileTypeText() {
-        // TODO do we need to pay attention to OS Type or is this usually just ProDOS files?
         return ProdosUtils.getFileTypeText(getFileType(), getAuxType(), getStorageType());
     }
 
+    /// The auxiliary type: the ProDOS word at offset 5, with the GS/OS high word at 109.
     public int getAuxType() {
-        return header.getUnsignedByte(AUX_TYPE);
+        return header.getUnsignedShort(GSOS_AUX_TYPE) << 16 | header.getUnsignedShort(AUX_TYPE);
     }
 
     public int getStorageType() {
@@ -116,6 +120,37 @@ public class BinaryIIFileEntry implements FileEntry, BinaryIIConstants {
     }
     public Date getModificationDate() {
         return header.getProdosDate(MODIFICATION_DATE);
+    }
+
+    /// The file type code from the file's own operating system (+122). It has meaning only when
+    /// the OS Type is not ProDOS; a one-byte code has a zero high byte.
+    public int getNativeFileType() {
+        return header.getUnsignedShort(NATIVE_FILE_TYPE);
+    }
+    /// The native file type as text, or an empty string for ProDOS files. DOS 3.3 and DOS 3.2
+    /// codes are followed by the catalog letter, with an asterisk when the locked bit ($80) is set,
+    /// as the specification's table writes them: `$84 (*B)`.
+    public String getNativeFileTypeText() {
+        if (getOSType() == 0x00) {
+            return "";
+        }
+        int type = getNativeFileType();
+        String code = type > 0xff ? String.format("$%04X", type) : String.format("$%02X", type);
+        if (getOSType() == 0x01 || getOSType() == 0x03) {
+            String letter = switch (type & 0x7f) {
+                case 0x00 -> "T";
+                case 0x01 -> "I";
+                case 0x02, 0x20 -> "A";
+                case 0x04, 0x40 -> "B";
+                case 0x08 -> "S";
+                case 0x10 -> "R";
+                default -> null;
+            };
+            if (letter != null && type <= 0xff) {
+                return String.format("%s (%s%s)", code, (type & 0x80) != 0 ? "*" : "", letter);
+            }
+        }
+        return code;
     }
 
     public int getOSType() {

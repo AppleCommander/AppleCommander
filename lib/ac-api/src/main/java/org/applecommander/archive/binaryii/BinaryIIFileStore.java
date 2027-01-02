@@ -51,11 +51,12 @@ public class BinaryIIFileStore extends ChangeRegistry<FileStore.FileStoreChangeE
         while (offset < source.getSize()) {
             DataBuffer header = source.readBytes(offset, BLOCK_SIZE);
             int eof = header.getUnsignedByte(GSOS_EOF) << 24 | header.getUnsignedShort3(EOF);
-            if (eof == 0) continue;
             int phantomFlag = header.getUnsignedByte(PHANTOM_FILE_FLAG);
-            if (phantomFlag > 0) continue;
-            DataBuffer data = source.readBytes(offset+BLOCK_SIZE, eof);
-            files.add(new BinaryIIFileEntry(this, header, data.slice(0, eof)));
+            // A folder (no data) or a phantom file is not listed, but the files after it are.
+            if (eof > 0 && phantomFlag == 0) {
+                DataBuffer data = source.readBytes(offset+BLOCK_SIZE, eof);
+                files.add(new BinaryIIFileEntry(this, header, data.slice(0, eof)));
+            }
             if (header.getUnsignedByte(REMAINING_FILES) == 0) break;
             int dataChunks = (eof + BLOCK_SIZE - 1) / BLOCK_SIZE;
             offset += (dataChunks + 1) * BLOCK_SIZE;
@@ -99,6 +100,7 @@ public class BinaryIIFileStore extends ChangeRegistry<FileStore.FileStoreChangeE
             .left("Storage Type").string(BinaryIIFileEntry::getStorageTypeText).mode(DisplayMode.DETAIL).done()
             .center("Access").string(BinaryIIFileEntry::getAccessText).mode(DisplayMode.DETAIL).done()
             .left("OS Type").string(BinaryIIFileEntry::getOSTypeText).mode(DisplayMode.DETAIL).done()
+            .center("Native Type").string(BinaryIIFileEntry::getNativeFileTypeText).mode(DisplayMode.DETAIL).done()
             .center("Modified").dateAndTime(BinaryIIFileEntry::getModificationDate).done()
             .center("Created").dateAndTime(BinaryIIFileEntry::getCreateDate).done()
             .right("Length").integer(BinaryIIFileEntry::getSize, "$%04X").done()
