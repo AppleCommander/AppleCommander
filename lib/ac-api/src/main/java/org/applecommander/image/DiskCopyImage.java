@@ -35,6 +35,7 @@ import java.util.function.BiFunction;
 
 public class DiskCopyImage implements Source {
     public static final int HEADER_SIZE = 84;
+    public static final int DATA_CHECKSUM_OFFSET = 0x48;
 
     private final Source source;
     private final Info info;
@@ -140,8 +141,29 @@ public class DiskCopyImage implements Source {
         source.hasChanged(hasChanged);
     }
 
+    /// The whole image: the DiskCopy header, the disk data and the tag data. The data checksum
+    /// in the header is brought up to date first, since writes change the disk data.
+    /// [#readAllBytes()] is the disk data only.
+    public DataBuffer readContainerBytes() {
+        updateDataChecksum();
+        return source.readAllBytes();
+    }
+
+    /// Store the checksum of the current disk data in the header. A checksum that did not match
+    /// when the image was opened (for example a truncated image) is left as it was.
+    public void updateDataChecksum() {
+        if (info.dataChecksum() != info.calculatedDataChecksum()) {
+            return;
+        }
+        int checksum = checksum(HEADER_SIZE, info.dataSize());
+        DataBuffer value = DataBuffer.create(4);
+        value.writeIntBE(checksum);
+        source.writeBytes(DATA_CHECKSUM_OFFSET, value);
+    }
+
     @Override
     public void save() throws IOException {
+        updateDataChecksum();
         source.save();
     }
 

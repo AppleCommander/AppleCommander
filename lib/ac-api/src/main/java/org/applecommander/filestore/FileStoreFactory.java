@@ -147,7 +147,15 @@ public interface FileStoreFactory {
             }
             public BlockDeviceBuilder check800k(Consumer<BlockDevice> check) {
                 if (ctx.source.isApproxEQ(DiskConstants.APPLE_800KB_DISK)) {
-                    check.accept(new ProdosOrderedBlockDevice(ctx.source, BlockDevice.STANDARD_BLOCK_SIZE));
+                    if (ctx.source.is(Hint.DOS_SECTOR_ORDER)) {
+                        // A 2IMG header may say an 800K image is in DOS sector order (200 tracks of 16 sectors)
+                        TrackSectorDevice trackSectorDevice = new OrderedTrackSectorDevice(ctx.source, SectorOrder.DOS);
+                        check.accept(new TrackSectorToBlockAdapter(trackSectorDevice.request(SectorOrder.PRODOS),
+                                TrackSectorToBlockAdapter.BlockStyle.PRODOS));
+                    }
+                    else {
+                        check.accept(new ProdosOrderedBlockDevice(ctx.source, BlockDevice.STANDARD_BLOCK_SIZE));
+                    }
                 }
                 return this;
             }

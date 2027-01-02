@@ -21,6 +21,8 @@ package com.webcodepro.applecommander.storage;
 
 import com.webcodepro.applecommander.util.TextBundle;
 import org.applecommander.device.TrackSectorDevice;
+import org.applecommander.image.DiskCopyImage;
+import org.applecommander.image.UniversalDiskImage;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
@@ -382,7 +384,13 @@ public abstract class FormattedDisk implements DirectoryEntry, Container {
         if (getFilename().toLowerCase().endsWith(".gz")) {
             output = new GZIPOutputStream(output);
         }
-        DataBuffer data = getSource().readAllBytes();
+        // A disk inside an image container (2IMG, DiskCopy) reads its disk data through the
+        // container; write the whole container so its header (and checksum) is kept.
+        DataBuffer data = switch (getSource()) {
+            case UniversalDiskImage image -> image.readContainerBytes();
+            case DiskCopyImage image -> image.readContainerBytes();
+            default -> getSource().readAllBytes();
+        };
         byte[] fileData = new byte[data.limit()];
         data.get(0, fileData);
         output.write(fileData);
