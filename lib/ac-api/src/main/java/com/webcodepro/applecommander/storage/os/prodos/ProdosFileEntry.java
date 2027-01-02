@@ -543,6 +543,16 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			return new AppleWorksWordProcessorFileFilter();
 		case 0x1b:		// ASP
 			return new AppleWorksSpreadSheetFileFilter();
+		case 0x51:		// GSS
+			if (auxtype == 0x8010) {	// AppleWorks GS spreadsheet
+				return new AppleWorksGSSpreadSheetFileFilter();
+			}
+			break;
+		case 0x52:		// GDB
+			if (auxtype == 0x8010) {	// AppleWorks GS database
+				return new AppleWorksGSDataBaseFileFilter();
+			}
+			break;
 		case 0xfc:		// BAS
 			return new ApplesoftFileFilter();
 		case 0xfa:		// INT
