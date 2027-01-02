@@ -24,6 +24,7 @@ import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.TextBundle;
 import org.applecommander.device.BlockDevice;
 import org.applecommander.device.Coordinate;
+import org.applecommander.exception.InvalidFormatException;
 import org.applecommander.source.Source;
 import org.applecommander.util.Container;
 import org.applecommander.util.DataBuffer;
@@ -282,8 +283,20 @@ public class ProdosFormatDisk extends FormattedDisk {
 	 * This works for the master as well as the subdirectories.
 	 */		
 	protected List<FileEntry> getFiles(int blockNumber) throws DiskException {
+		return getFiles(blockNumber, Set.of());
+	}
+
+	/**
+	 * Build a list of files, starting in the given block number, for a directory
+	 * reached through folders whose directory blocks are {@code ancestorBlocks}.
+	 * A directory that leads back into one of those blocks is a loop in a damaged
+	 * or hostile image; it is reported instead of being walked forever.
+	 */
+	protected List<FileEntry> getFiles(int blockNumber, Set<Integer> ancestorBlocks) throws DiskException {
 		List<FileEntry> files = new ArrayList<>();
-		final Set<Integer> visits = new HashSet<>();
+		final Set<Integer> visits = new HashSet<>(ancestorBlocks);
+		// Folders found here are reached through every block of this directory as well.
+		final Set<Integer> pathBlocks = Collections.unmodifiableSet(visits);
 		while (blockNumber != 0) {
 			// Prevents a recursive catalog crawling.
 			if (visits.contains(blockNumber)) {
@@ -307,7 +320,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 						int keyPointer = fileEntry.getKeyPointer();
 						ProdosDirectoryEntry directoryEntry =
 							new ProdosDirectoryEntry(this, blockNumber, offset,
-								new ProdosSubdirectoryHeader(this, keyPointer));
+								new ProdosSubdirectoryHeader(this, keyPointer), pathBlocks);
 						files.add(directoryEntry);
 					} else {
 						files.add(fileEntry);
@@ -564,6 +577,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 			throw new IllegalArgumentException(textBundle.get("ProdosFormatDisk.MustHaveEntry")); //$NON-NLS-1$
 		}
 		ProdosFileEntry prodosEntry = (ProdosFileEntry) fileEntry;
+		checkNotDamaged(prodosEntry);
 		if (prodosEntry.isExtendedFile()) {
 			return getForkData(readBlock(prodosEntry.getKeyPointer()), DATA_FORK_ENTRY);
 		}
@@ -579,7 +593,122 @@ public class ProdosFormatDisk extends FormattedDisk {
 		if (!prodosEntry.isExtendedFile()) {
 			return null;
 		}
+		checkNotDamaged(prodosEntry);
 		return getForkData(readBlock(prodosEntry.getKeyPointer()), RESOURCE_FORK_ENTRY);
+	}
+
+	/**
+	 * Number of blocks a file may point into: the volume's total blocks, limited
+	 * to the blocks the image actually holds.
+	 */
+	protected int getVolumeBlockCount() {
+		return Math.min(volumeHeader.getTotalBlocks(), device.getGeometry().blocksOnDevice());
+	}
+
+	/**
+	 * Indicates if a block number (from a file entry, an extended key block or an
+	 * index block) is in this volume. Damaged or hostile images can point anywhere.
+	 */
+	protected boolean isInVolume(int block) {
+		return block >= 0 && block < getVolumeBlockCount();
+	}
+
+	/**
+	 * Describe what is damaged in a file entry: a storage type ProDOS does not
+	 * define, or a key block, index block or data block outside the volume.
+	 * Returns empty when nothing is found. Deleted entries, folders and Apple
+	 * Pascal areas are not checked here.
+	 */
+	public Optional<String> getDamage(ProdosFileEntry entry) {
+		int storageType = entry.getStorageType();
+		switch (storageType) {
+			case 0x00, 0x04, 0x0d, 0x0e, 0x0f:
+				return Optional.empty();
+			case 0x01, 0x02, 0x03:
+				return getForkDamage("", storageType, entry.getKeyPointer(), entry.isGEOSFile());
+			case 0x05: {
+				int keyPointer = entry.getKeyPointer();
+				if (!isInVolume(keyPointer)) {
+					return Optional.of(String.format("extended key block %d is %s",
+							keyPointer, outsideTheVolume()));
+				}
+				byte[] extendedKeyBlock = readBlock(keyPointer);
+				for (int forkOffset : new int[] { DATA_FORK_ENTRY, RESOURCE_FORK_ENTRY }) {
+					String fork = forkOffset == DATA_FORK_ENTRY ? "data fork " : "resource fork ";
+					int forkStorageType = AppleUtil.getUnsignedByte(extendedKeyBlock[forkOffset]) & 0x0f;
+					if (forkStorageType < 0x01 || forkStorageType > 0x03) {
+						return Optional.of(String.format("%sstorage type $%X is not valid",
+								fork, forkStorageType));
+					}
+					Optional<String> damage = getForkDamage(fork, forkStorageType,
+							AppleUtil.getWordValue(extendedKeyBlock, forkOffset + 1), false);
+					if (damage.isPresent()) {
+						return damage;
+					}
+				}
+				return Optional.empty();
+			}
+			default:
+				return Optional.of(String.format("storage type $%X is not valid", storageType));
+		}
+	}
+
+	/**
+	 * Check the blocks of one seedling, sapling or tree structure. GEOS files use
+	 * the last two entries of a tree's index blocks for other purposes, as in
+	 * {@link #freeBlocks(ProdosFileEntry)}.
+	 */
+	private Optional<String> getForkDamage(String fork, int storageType, int keyPointer, boolean isGEOS) {
+		if (!isInVolume(keyPointer)) {
+			return Optional.of(String.format("%skey block %d is %s", fork, keyPointer, outsideTheVolume()));
+		}
+		if (storageType == 0x02) {
+			return getIndexBlockDamage(fork, keyPointer, false);
+		} else if (storageType == 0x03) {
+			byte[] masterIndexBlock = readBlock(keyPointer);
+			for (int i=0; i<0x100; i++) {
+				if (isGEOS && i >= 0xfe) break;
+				int indexBlockNumber = AppleUtil.getWordValue(masterIndexBlock[i], masterIndexBlock[i+0x100]);
+				if (indexBlockNumber == 0) continue;
+				if (!isInVolume(indexBlockNumber)) {
+					return Optional.of(String.format("%smaster index block %d points to index block %d, %s",
+							fork, keyPointer, indexBlockNumber, outsideTheVolume()));
+				}
+				Optional<String> damage = getIndexBlockDamage(fork, indexBlockNumber, isGEOS);
+				if (damage.isPresent()) {
+					return damage;
+				}
+			}
+		}
+		return Optional.empty();
+	}
+
+	private Optional<String> getIndexBlockDamage(String fork, int indexBlockNumber, boolean isGEOS) {
+		byte[] indexBlock = readBlock(indexBlockNumber);
+		for (int i=0; i<0x100; i++) {
+			if (isGEOS && i >= 0xfe) break;
+			int blockNumber = AppleUtil.getWordValue(indexBlock[i], indexBlock[i+0x100]);
+			if (blockNumber != 0 && !isInVolume(blockNumber)) {
+				return Optional.of(String.format("%sindex block %d points to data block %d, %s",
+						fork, indexBlockNumber, blockNumber, outsideTheVolume()));
+			}
+		}
+		return Optional.empty();
+	}
+
+	private String outsideTheVolume() {
+		return String.format("outside the volume (%d blocks)", getVolumeBlockCount());
+	}
+
+	/**
+	 * Reading a damaged file would read past the image or the wrong blocks; say
+	 * what is damaged instead.
+	 */
+	private void checkNotDamaged(ProdosFileEntry entry) {
+		Optional<String> damage = getDamage(entry);
+		if (damage.isPresent()) {
+			throw new InvalidFormatException("File %s is damaged: %s.", entry.getFilename(), damage.get());
+		}
 	}
 
 	/**
@@ -627,13 +756,16 @@ public class ProdosFormatDisk extends FormattedDisk {
 		byte[] bitmap = readVolumeBitMap();
 		int block = prodosFileEntry.getKeyPointer();
 		if (block == 0) return;	// new entry
+		// A damaged entry or index block can point outside the volume; those blocks
+		// are neither read nor freed.
 		if (prodosFileEntry.isExtendedFile()) {
+			if (!isInVolume(block)) return;
 			// Free both forks, then the extended key block itself.
 			byte[] extendedKeyBlock = readBlock(block);
 			for (int forkOffset : new int[] { DATA_FORK_ENTRY, RESOURCE_FORK_ENTRY }) {
 				int storageType = AppleUtil.getUnsignedByte(extendedKeyBlock[forkOffset]) & 0x0f;
 				int forkKey = AppleUtil.getWordValue(extendedKeyBlock, forkOffset + 1);
-				if (forkKey == 0) continue;
+				if (forkKey == 0 || !isInVolume(forkKey)) continue;
 				setBlockFree(bitmap, forkKey);
 				if (storageType == 0x02) {
 					freeBlocksInIndex(bitmap, forkKey, false);
@@ -650,9 +782,13 @@ public class ProdosFormatDisk extends FormattedDisk {
 			writeVolumeBitMap(bitmap);
 			return;
 		}
-		if (prodosFileEntry.isGEOSFile()) {
+		if (prodosFileEntry.isGEOSFile() && isInVolume(prodosFileEntry.getAuxiliaryType())) {
 			// A GEOS file allocates another block, pointed to by the aux bytes.
 			setBlockFree(bitmap,prodosFileEntry.getAuxiliaryType());
+		}
+		if (!isInVolume(block)) {
+			writeVolumeBitMap(bitmap);
+			return;
 		}
 		setBlockFree(bitmap,block);
 		if (prodosFileEntry.isSaplingFile()) {
@@ -678,6 +814,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 	 * Free the given index block and the data blocks it points to.
 	 */
 	private void freeBlocksInIndex(byte[] bitmap, int indexBlockNumber, boolean isGEOS) {
+		if (!isInVolume(indexBlockNumber)) return;
 		setBlockFree(bitmap, indexBlockNumber);
 		byte[] indexBlock = readBlock(indexBlockNumber);
 		for (int i=0; i<0x100; i++) {
@@ -686,7 +823,7 @@ public class ProdosFormatDisk extends FormattedDisk {
 				// As long as we're not deleting a GEOS file, delete all entries.
 				// GEOS uses records 0xfe and 0xff for space calculations, not pointers.
 				int blockNumber = AppleUtil.getWordValue(indexBlock[i], indexBlock[i+0x100]);
-				if (blockNumber > 0) setBlockFree(bitmap, blockNumber);
+				if (blockNumber > 0 && isInVolume(blockNumber)) setBlockFree(bitmap, blockNumber);
 			}
 		}
 	}

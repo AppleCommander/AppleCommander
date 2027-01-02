@@ -104,9 +104,10 @@ public class DirectoryLister {
 		}
         @Override
 		public void forEach(FileTuple tuple) {
-			System.out.printf("%s%s\n",
+			System.out.printf("%s%s%s\n",
 				repeat(" ", tuple.paths.size()),
-				String.join(" ", tuple.fileEntry.getFileColumnData(display)));
+				String.join(" ", tuple.fileEntry.getFileColumnData(display)),
+				tuple.fileEntry.getDamage().map(damage -> " [damaged: " + damage + "]").orElse(""));
 		}
 		
 		private String repeat(String s, int n) {
@@ -203,6 +204,7 @@ public class DirectoryLister {
 		public void forEach(FileTuple tuple) {
 			JsonObject file = new JsonObject();
 			files.add(file);
+			tuple.fileEntry.getDamage().ifPresent(damage -> file.addProperty("damaged", damage));
 			
 			List<FileColumnHeader> headers = tuple.formattedDisk.getFileColumnHeaders(display);
 			List<String> columns = tuple.fileEntry.getFileColumnData(display);

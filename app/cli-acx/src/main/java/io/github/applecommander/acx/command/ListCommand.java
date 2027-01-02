@@ -176,6 +176,7 @@ public class ListCommand extends ReadOnlyDiskImageCommandOptions {
             if (tuple.fileEntry.isDeleted()) {
                 System.out.print("[deleted]");
             }
+            tuple.fileEntry.getDamage().ifPresent(damage -> System.out.printf("[damaged: %s]", damage));
             System.out.println();
         }
         @Override

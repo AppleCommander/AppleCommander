@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Represents a ProDOS file entry on disk.
@@ -351,7 +352,7 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 * Compute the size of this file (in bytes).
 	 */
 	public int getSize() {
-		if (isExtendedFile()) {
+		if (isExtendedFile() && getDisk().isInVolume(getKeyPointer())) {
 			// The directory EOF is the size of the extended key block;
 			// the file size is the data fork's EOF.
 			byte[] extendedKeyBlock = getDisk().readBlock(getKeyPointer());
@@ -509,6 +510,15 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 */
 	public byte[] getResourceForkData() {
 		return getDisk().getResourceForkData(this);
+	}
+
+	/**
+	 * Describe what is damaged in this entry (an invalid storage type, or a block
+	 * outside the volume), or empty when nothing was found.
+	 */
+	@Override
+	public Optional<String> getDamage() {
+		return getDisk().getDamage(this);
 	}
 
 	/**

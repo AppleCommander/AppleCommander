@@ -20,6 +20,7 @@
 package com.webcodepro.applecommander.storage;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Represents a file entry on disk - not the data.
@@ -92,6 +93,16 @@ public interface FileEntry {
 	 * and length into Applesoft files.
 	 */
     byte[] getFileData();
+
+	/**
+	 * Describe what is damaged in this entry, such as a block or sector pointer
+	 * outside the disk, or empty when nothing was found. A damaged entry is still
+	 * listed; reading its data fails with this description instead of returning
+	 * the wrong data. Operating systems that do not check return empty.
+	 */
+    default Optional<String> getDamage() {
+        return Optional.empty();
+    }
 	
 	/**
 	 * Set file data.  This, essentially, is saving data to disk using this
