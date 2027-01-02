@@ -20,11 +20,15 @@
 package com.webcodepro.applecommander.ui.swt.util;
 
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.graphics.ImageData;
+import org.eclipse.swt.graphics.ImageDataProvider;
 import org.eclipse.swt.widgets.Display;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Manage image for the SWT-base AppleCommander.
@@ -81,8 +85,7 @@ public class ImageManager {
 	public static final String LOGO_COMPARE_IMAGE_WIZARD = "CompareImageWizardLogo.jpg";
 	
 	private final Map<String,Image> images = new HashMap<>();
-	private final String[] imageNames = {
-		// Icons:
+	static final String[] ICON_NAMES = {
 		ICON_DISK,					ICON_STANDARD_FILE_VIEW,
 		ICON_NATIVE_FILE_VIEW,		ICON_DETAIL_FILE_VIEW,
 		ICON_IMPORT_FILE,			ICON_EXPORT_FILE,
@@ -99,12 +102,16 @@ public class ImageManager {
 		ICON_CHANGE_IMAGE_ORDER,    ICON_SHAPE_TABLE,
 		ICON_SETTINGS,				ICON_HEALTH_CHECK,
 		ICON_PLUS,                  ICON_MINUS,
-		ICON_DISK_OPTIMIZE,
-		// Logos:
+		ICON_DISK_OPTIMIZE
+	};
+	static final String[] LOGO_NAMES = {
 		LOGO_EXPORT_WIZARD,			LOGO_APPLECOMMANDER,
 		LOGO_DISK_IMAGE_WIZARD,		LOGO_IMPORT_WIZARD,
 		LOGO_COMPARE_IMAGE_WIZARD
 	};
+	private static final String IMAGE_PATH = "/com/webcodepro/applecommander/ui/images/";
+	private final String[] imageNames = Stream.concat(Stream.of(ICON_NAMES), Stream.of(LOGO_NAMES))
+			.toArray(String[]::new);
 	/**
 	 * Construct the ImageManager and load all images.
 	 */
@@ -128,9 +135,12 @@ public class ImageManager {
 	 * Creates an image.
 	 */
 	private Image createImage(Display display, String path) {
+		ImageDataProvider provider = ScaledImageDataProvider.of(path);
+		if (provider != null) {
+			return new Image(display, provider);
+		}
 		try {
-			InputStream stream = getClass().getResourceAsStream(
-				"/com/webcodepro/applecommander/ui/images/" + path);
+			InputStream stream = getClass().getResourceAsStream(IMAGE_PATH + path);
 			if (stream != null) {
 				Image image = new Image(display, stream);
 				stream.close();
@@ -146,5 +156,53 @@ public class ImageManager {
 	 */
 	public Image get(String imageName) {
 		return images.get(imageName);
+	}
+	/**
+	 * The name of the double-size artwork for an image: "copy.gif" becomes
+	 * "copy@2x.png". The double-size files are always PNG.
+	 */
+	static String doubleSizeName(String imageName) {
+		int dot = imageName.lastIndexOf('.');
+		String base = dot < 0 ? imageName : imageName.substring(0, dot);
+		return base + "@2x.png";
+	}
+	/** Reads an image resource, or returns null if there is none. */
+	static ImageData readImageData(String imageName) {
+		try (InputStream stream = ImageManager.class.getResourceAsStream(IMAGE_PATH + imageName)) {
+			return stream == null ? null : new ImageData(stream);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+	/**
+	 * Supplies the original artwork at 100% zoom and the double-size artwork
+	 * at 200% zoom, so icons stay sharp on high-resolution screens. For any
+	 * other zoom it returns null and SWT scales the closest artwork it has.
+	 */
+	static class ScaledImageDataProvider implements ImageDataProvider {
+		private final ImageData normal;
+		private final ImageData doubled;
+
+		ScaledImageDataProvider(ImageData normal, ImageData doubled) {
+			this.normal = normal;
+			this.doubled = doubled;
+		}
+		/** A provider for an image that has double-size artwork, or null. */
+		static ScaledImageDataProvider of(String imageName) {
+			ImageData normal = readImageData(imageName);
+			ImageData doubled = readImageData(doubleSizeName(imageName));
+			if (normal == null || doubled == null) {
+				return null;
+			}
+			return new ScaledImageDataProvider(normal, doubled);
+		}
+		@Override
+		public ImageData getImageData(int zoom) {
+			return switch (zoom) {
+				case 100 -> (ImageData) normal.clone();
+				case 200 -> (ImageData) doubled.clone();
+				default -> null;
+			};
+		}
 	}
 }
