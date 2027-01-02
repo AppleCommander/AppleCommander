@@ -241,7 +241,8 @@ public class DiskFileStoreAdapter extends ChangeRegistry<FileStore.FileStoreChan
         }
         @Override
         public <T> Optional<T> get(Class<T> iface) {
-            return Container.get(iface, subdirectory);
+            // The wrapped legacy entry too, so viewers can use its suggested filter.
+            return Container.get(iface, subdirectory, fileEntry);
         }
         @Override
         public DataBuffer getDataFork() {
