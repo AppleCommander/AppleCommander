@@ -414,6 +414,11 @@ public class DosFileEntry implements FileEntry {
 				filter.setMode(GraphicsFileFilter.MODE_DHR_COLOR);
 				return filter;
 			}
+			int mode = GraphicsFileFilter.suggestEightBitMode(getAddress(), size);
+			if (mode != 0) {
+				filter.setMode(mode);
+				return filter;
+			}
 			// fall through to BinaryFileFilter...
 		}
 		return new BinaryFileFilter();

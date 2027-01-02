@@ -26,7 +26,9 @@ import com.webcodepro.applecommander.util.AppleUtil;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -46,7 +48,11 @@ import java.util.List;
  * <p>
  * SHR has been implemented in "16 color" mode as well as 3200 color mode.  Note that
  * 16 color mode is really 16 palettes of 16 colors while 3200 color mode is 200
- * palettes of 16 colors (one palette per line).
+ * palettes of 16 colors (one palette per line).  Paintworks packed pictures,
+ * Apple Preferred Format pictures, and packed 3200 color pictures are also read.
+ * <p>
+ * Lo-res and double lo-res screens and Print Shop graphics (one color and Print
+ * Shop GS color) are drawn as well.
  * <p>
  * NOTE: The design is feeling kludgy.  There are 6 distinct variations - possibly a
  * subclass is needed to interpret the various graphic image or some such redesign.
@@ -62,6 +68,25 @@ public class GraphicsFileFilter implements FileFilter {
 	public static final int MODE_SHR_16 = 5;
 	public static final int MODE_SHR_3200 = 6;
 	public static final int MODE_QUICKDRAW2_ICON = 7;
+	/** Paintworks packed picture: ProDOS $C0/$0000. */
+	public static final int MODE_SHR_PAINTWORKS = 8;
+	/** Apple Preferred Format picture: ProDOS $C0/$0002. */
+	public static final int MODE_SHR_APPLE_PREFERRED = 9;
+	/** Packed 3200 color picture: ProDOS $F1/$0004 (as DreamGrafix saves it) or $C0/$0004. */
+	public static final int MODE_SHR_3200_PACKED = 10;
+
+	/** Size of an unpacked 3200 color picture: 200 lines of pixels plus 200 palettes. */
+	private static final int SHR_3200_SIZE = 38400;
+	/** A Paintworks picture starts with a palette, background color, and patterns. */
+	private static final int PAINTWORKS_HEADER_SIZE = 0x222;
+	/** The tallest Paintworks page. */
+	private static final int PAINTWORKS_MAX_LINES = 396;
+	/** Largest Apple Preferred Format picture rendered: 1280 pixels (640 mode) by 1024 lines. */
+	private static final int APF_MAX_BYTES_PER_LINE = 320;
+	private static final int APF_MAX_LINES = 1024;
+
+	/** Palette entry added to each 640-mode pixel, by its position in the byte (0 = bits 7-6). */
+	private static final int[] PALETTE_640_OFFSETS = { 8, 12, 0, 4 };
 	
 	private int mode = MODE_HGR_COLOR;
 	
@@ -88,18 +113,38 @@ public class GraphicsFileFilter implements FileFilter {
 	public byte[] filter(FileEntry fileEntry) {
 		byte[] fileData = fileEntry.getFileData();
 		AppleImage image = null;
-		if (isHiresColorMode()) {
+		if (isLoresMode() || isDoubleLoresMode() || isPrintShopMode()) {
+			try {
+				image = isPrintShopMode() ? buildPrintShopImage(fileData, isPrintShopColorMode())
+						: buildLoresImage(fileData, isDoubleLoresMode());
+			} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+				// Too short or otherwise not a picture of this kind: show the bytes instead.
+				return new BinaryFileFilter().filter(fileEntry);
+			}
+			return saveImage(image);
+		}
+		if (isPaintworksMode() || isApplePreferredMode()) {
+			try {
+				image = isPaintworksMode() ? buildPaintworksImage(fileData)
+						: buildApplePreferredImage(fileData);
+			} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+				// Not a picture of this kind (or damaged); nothing to show.
+				return new byte[0];
+			}
+		} else if (isHiresColorMode()) {
 			image = AppleImage.create(280, 192);
 		} else if (isDoubleHiresMode()) {
 			image = AppleImage.create(560, 192*2);
-		} else if (isSuperHiresMode()) {
+		} else if (isSuperHiresMode() || isSuperHires3200PackedMode()) {
 			image = AppleImage.create(640, 400);
 		} else if (isQuickDraw2Icon()) {
 			// Build later...
 		} else {
 			return new byte[0];
 		}
-		if (isQuickDraw2Icon()) {
+		if (isPaintworksMode() || isApplePreferredMode()) {
+			// Already drawn above.
+		} else if (isQuickDraw2Icon()) {
 			AppleImage[] icons = buildQuickDraw2Icons(fileEntry);
 			int width = 0;
 			for (int i=0; i<icons.length; i+=2) {
@@ -117,17 +162,30 @@ public class GraphicsFileFilter implements FileFilter {
 					x+= icons[i].getWidth();
 				}
 			}
-		} else if (isSuperHiresMode()) {
-			if (fileData.length < 32767) {	// leaves 1 byte of leeway
-				fileData = AppleUtil.unpackBytes(fileData);
-				if (fileData.length == 32767) {
-					byte[] data = new byte[32768];
-					System.arraycopy(fileData, 0, data, 0, fileData.length);
-					fileData = data;
+		} else if (isSuperHiresMode() || isSuperHires3200PackedMode()) {
+			if (isSuperHires3200PackedMode()) {
+				// The whole file is PackBytes data that unpacks to the $C1/$0002 layout.
+				try {
+					fileData = Arrays.copyOf(AppleUtil.unpackBytes(fileData), SHR_3200_SIZE);
+				} catch (IndexOutOfBoundsException ex) {
+					return new byte[0];
+				}
+			} else if (fileData.length < 32767) {	// leaves 1 byte of leeway
+				try {
+					fileData = AppleUtil.unpackBytes(fileData);
+				} catch (IndexOutOfBoundsException ex) {
+					return new byte[0];		// the PackBytes stream ends inside a run
+				}
+				if (fileData.length == 0) {
+					return new byte[0];
 				}
 			}
+			if (!usesLinePalettes() && fileData.length < 32768) {
+				// A screen cut short draws black past its end.
+				fileData = Arrays.copyOf(fileData, 32768);
+			}
 			int base = 0;
-			int palletteOffset = isSuperHires3200Mode() ? 0x7d00 : 0x7e00;
+			int palletteOffset = usesLinePalettes() ? 0x7d00 : 0x7e00;
 			byte[] pallettes;
 			pallettes = new byte[fileData.length - palletteOffset];
 			System.arraycopy(fileData, palletteOffset, pallettes, 0, pallettes.length);
@@ -302,12 +360,7 @@ public class GraphicsFileFilter implements FileFilter {
 		AppleImage image, int y) {
 		
 		int[] bitValues = { 8,4,2,1 };
-		int[] colorValues = {
-				0x000000, 0xff0000, 0x800000, 0xff8000,	// black, magenta, brown, orange
-				0x008000, 0x808080, 0x00ff00, 0xffff00,	// dark green, grey1, green, yellow
-				0x000080, 0xff00ff, 0x808080, 0xff80c0,	// dark blue, violet, grey2, pink
-				0x0000a0, 0x0000ff, 0x00c080, 0xffffff	// medium blue, light blue, aqua, white
-		};
+		int[] colorValues = APPLE_II_COLORS;
 		for (int x=0; x<560; x+=4) {
 			int colorValue = 0;
 			for (int b = 0; b < 4; b++) {
@@ -336,19 +389,37 @@ public class GraphicsFileFilter implements FileFilter {
 	 * stored with the image. The SCB does not apple to 3200 SHR mode!
      * </pre>
 	 */
-	protected void processSuperHiresLine(byte[] lineData, 
+	protected void processSuperHiresLine(byte[] lineData,
 		AppleImage image, int y, byte scb, byte[] pallettes) {
-		
-		int palletteNumber = (scb & 0x0f);
+
+		if (usesLinePalettes()) {
+			int numPallettes = pallettes.length / 32;
+			// 320 mode, no fill mode, and the palette entries are stored in reverse
+			drawSuperHiresLine(lineData, image, y, 0, pallettes, (y % numPallettes) * 0x20, true);
+		} else {
+			drawSuperHiresLine(lineData, image, y, scb, pallettes, (scb & 0x0f) * 0x20, false);
+		}
+	}
+
+	/**
+	 * Draw one super hires line of any width.  A 320 mode pixel is drawn 2x2 and a
+	 * 640 mode pixel 1x2, so every line is 4 image pixels per byte wide and the
+	 * line lands on image rows y*2 and y*2+1.
+	 * @param lineData the unpacked pixel bytes of the line
+	 * @param y the line number
+	 * @param scb the scan line control byte (only the fill mode and 640 mode bits are used)
+	 * @param pallettes the bytes holding the palette
+	 * @param palletteOffset where the line's 16 color palette (32 bytes) starts
+	 * @param reversed true when the palette entries are stored 15 down to 0 (3200 color pictures)
+	 */
+	protected void drawSuperHiresLine(byte[] lineData, AppleImage image, int y, int scb,
+		byte[] pallettes, int palletteOffset, boolean reversed) {
+
 		boolean fillMode = (scb & 0x20) != 0;
 		boolean mode320 = (scb & 0x80) == 0;
-		if (isSuperHires3200Mode()) {
-			int numPallettes = pallettes.length / 32;
-			palletteNumber = y % numPallettes;
-			fillMode = false;	// never
-			mode320 = true;	// always
-		}
-		int width = mode320 ? 320 : 640;
+		// A line is as wide as its bytes, but no wider than the image (an odd pixel count).
+		int width = Math.min(mode320 ? lineData.length * 2 : lineData.length * 4,
+				mode320 ? image.getWidth() / 2 : image.getWidth());
 		int yPosition = y*2;
 		int lastColorValue = 0;
 
@@ -363,7 +434,7 @@ public class GraphicsFileFilter implements FileFilter {
 				} else {
 					colorNumber = (byt & 0xf0) >> 4;
 				}
-				if (isSuperHires3200Mode()) {
+				if (reversed) {
 					colorNumber= 0x0f - colorNumber;	// pallette entries are reversed
 				}
 			} else {
@@ -381,19 +452,23 @@ public class GraphicsFileFilter implements FileFilter {
 					case 3:	colorNumber = (byt & 0x03);
 								break;
 				}
-				colorNumber += 12 - (colorBits * 4);
+				// In 640 mode the four pixels of a byte use different quarters of the palette:
+				// bits 7-6 colors 8-11, bits 5-4 colors 12-15, bits 3-2 colors 0-3 and
+				// bits 1-0 colors 4-7 (Apple IIgs Hardware Reference, Super Hi-Res 640 mode).
+				colorNumber += PALETTE_640_OFFSETS[colorBits];
 			}
 	
 			int colorValue;		
-			if (colorNumber == 0 && fillMode) {
+			if (colorNumber == 0 && fillMode && mode320) {	// fill mode is a 320 mode feature
 				colorValue = lastColorValue;
 			} else {
-				int colorWord = AppleUtil.getWordValue(pallettes, 
-					palletteNumber * 0x20 + colorNumber * 0x02);
+				int colorWord = AppleUtil.getWordValue(pallettes,
+					palletteOffset + colorNumber * 0x02);
 				colorValue = 
 					(colorWord & 0x0f00) << 12
 					| (colorWord & 0x00f0) << 8
 					| (colorWord & 0x000f) << 4;
+				lastColorValue = colorValue;	// fill mode repeats the last color drawn
 			}
 
 			int xPosition = mode320 ? x*2 : x;
@@ -406,6 +481,317 @@ public class GraphicsFileFilter implements FileFilter {
 		}
 	}
 	
+	/**
+	 * Build a Paintworks packed picture (ProDOS $C0/$0000).  The file starts with a
+	 * 16 color palette ($00-$1F), the background color ($20-$21) and 16 patterns
+	 * ($22-$221).  The rest is PackBytes data holding 320 mode lines of 160 bytes,
+	 * usually the full 396 line Paintworks page, which is drawn at its full height.
+	 */
+	protected AppleImage buildPaintworksImage(byte[] fileData) {
+		if (fileData.length <= PAINTWORKS_HEADER_SIZE) {
+			throw new IllegalArgumentException("Paintworks picture has no pixel data"); //$NON-NLS-1$
+		}
+		byte[] pixels = AppleUtil.unpackBytes(
+				Arrays.copyOfRange(fileData, PAINTWORKS_HEADER_SIZE, fileData.length));
+		int lines = Math.min(pixels.length / 160, PAINTWORKS_MAX_LINES);
+		if (lines == 0) {
+			throw new IllegalArgumentException("Paintworks picture holds less than one line"); //$NON-NLS-1$
+		}
+		AppleImage image = AppleImage.create(640, lines * 2);
+		for (int y=0; y<lines; y++) {
+			byte[] lineData = Arrays.copyOfRange(pixels, y * 160, (y + 1) * 160);
+			drawSuperHiresLine(lineData, image, y, 0, fileData, 0, false);
+		}
+		return image;
+	}
+
+	/**
+	 * Build an Apple Preferred Format picture (ProDOS $C0/$0002).  The file is a
+	 * series of blocks, each a 4 byte length (that includes the header), a Pascal
+	 * string name, and the block data.  Two blocks are used:
+	 * <ul>
+	 * <li>MAIN: master mode, pixels per scan line, number of color tables, the color
+	 *     tables (32 bytes each), number of scan lines, a scan line directory (packed
+	 *     byte count and mode word for each line), then each line packed with PackBytes.
+	 *     The low byte of a line's mode word is its scan line control byte (palette,
+	 *     fill mode, 640 mode).</li>
+	 * <li>MULTIPAL (optional): number of palettes and a palette for each line, which
+	 *     replaces the line's color table (3200 color pictures).</li>
+	 * </ul>
+	 * Other blocks are ignored.  Lines may be any width up to 1280 pixels (640 mode)
+	 * and there may be up to 1024 of them.  Like the other super hires pictures, a
+	 * 320 mode pixel is drawn 2x2 and a 640 mode pixel 1x2, so the image is the pixel
+	 * count wide (doubled in 320 mode) and 2 pixels per line high; the pad pixels of a
+	 * line with an odd pixel count are not drawn.
+	 */
+	protected AppleImage buildApplePreferredImage(byte[] fileData) {
+		byte[] main = null;
+		byte[] multiPalette = null;
+		int offset = 0;
+		while (offset + 5 <= fileData.length) {
+			long length = (AppleUtil.getWordValue(fileData, offset)
+					| ((long) AppleUtil.getWordValue(fileData, offset + 2) << 16));
+			int nameLength = AppleUtil.getUnsignedByte(fileData[offset + 4]);
+			if (length < 5 + nameLength || length > fileData.length - offset) {
+				break;	// not a block; stop reading
+			}
+			String name = new String(fileData, offset + 5, nameLength, StandardCharsets.US_ASCII);
+			byte[] data = Arrays.copyOfRange(fileData, offset + 5 + nameLength, offset + (int) length);
+			if ("MAIN".equals(name) && main == null) { //$NON-NLS-1$
+				main = data;
+			} else if ("MULTIPAL".equals(name) && multiPalette == null) { //$NON-NLS-1$
+				multiPalette = data;
+			}
+			offset += (int) length;
+		}
+		if (main == null) {
+			throw new IllegalArgumentException("Apple Preferred Format picture has no MAIN block"); //$NON-NLS-1$
+		}
+		int masterMode = AppleUtil.getWordValue(main, 0);
+		int pixelsPerLine = AppleUtil.getWordValue(main, 2);
+		int numColorTables = AppleUtil.getWordValue(main, 4);
+		if (numColorTables < 1 || numColorTables > 16) {
+			throw new IllegalArgumentException("Apple Preferred Format picture has " //$NON-NLS-1$
+					+ numColorTables + " color tables"); //$NON-NLS-1$
+		}
+		int colorTableOffset = 6;
+		int position = colorTableOffset + numColorTables * 32;
+		int numLines = AppleUtil.getWordValue(main, position);
+		position += 2;
+		int directoryOffset = position;
+		position += numLines * 4;
+		int bytesPerLine = (masterMode & 0x80) != 0 ? (pixelsPerLine + 3) / 4 : (pixelsPerLine + 1) / 2;
+		if (bytesPerLine < 1 || bytesPerLine > APF_MAX_BYTES_PER_LINE
+				|| numLines < 1 || numLines > APF_MAX_LINES) {
+			throw new IllegalArgumentException("Apple Preferred Format picture size is not supported"); //$NON-NLS-1$
+		}
+		int numPalettes = multiPalette == null ? 0 : AppleUtil.getWordValue(multiPalette, 0);
+		int imageWidth = (masterMode & 0x80) != 0 ? pixelsPerLine : pixelsPerLine * 2;
+		AppleImage image = AppleImage.create(imageWidth, numLines * 2);
+		for (int y=0; y<numLines; y++) {
+			int packedLength = AppleUtil.getWordValue(main, directoryOffset + y * 4);
+			int lineMode = AppleUtil.getWordValue(main, directoryOffset + y * 4 + 2) & 0xff;
+			byte[] packed = Arrays.copyOfRange(main, position, position + packedLength);
+			position += packedLength;
+			byte[] lineData = Arrays.copyOf(AppleUtil.unpackBytes(packed), bytesPerLine);
+			if (y < numPalettes && multiPalette.length >= 2 + (y + 1) * 32) {
+				drawSuperHiresLine(lineData, image, y, lineMode, multiPalette, 2 + y * 32, false);
+			} else {
+				int table = (lineMode & 0x0f) < numColorTables ? (lineMode & 0x0f) : 0;
+				drawSuperHiresLine(lineData, image, y, lineMode, main, colorTableOffset + table * 32, false);
+			}
+		}
+		return image;
+	}
+
+	/** Lo-res screen (40x48, 16 colors): a 1K text page 1 image, usually saved from $0400. */
+	public static final int MODE_LORES = 11;
+	/** Double lo-res screen (80x48, 16 colors): the auxiliary 1K page followed by the main 1K page. */
+	public static final int MODE_DOUBLE_LORES = 12;
+	/** Print Shop graphic, one color: 88x52 pixels in 572 bytes. */
+	public static final int MODE_PRINT_SHOP = 13;
+	/** Print Shop GS color graphic: three 572 byte planes (yellow, magenta, cyan). */
+	public static final int MODE_PRINT_SHOP_COLOR = 14;
+
+	/**
+	 * The bytes of a lo-res page that hold pixels: the last of the 24 rows ends at
+	 * offset 1015 (the remaining 8 bytes are a "screen hole").
+	 */
+	public static final int LORES_PAGE_MINIMUM = 1016;
+	/** Size of one lo-res page. */
+	public static final int LORES_PAGE_SIZE = 1024;
+	/** Width of a Print Shop graphic in pixels. */
+	public static final int PRINT_SHOP_WIDTH = 88;
+	/** Height of a Print Shop graphic in pixels. */
+	public static final int PRINT_SHOP_HEIGHT = 52;
+	/** Size of one Print Shop graphic plane: 11 bytes a row, 52 rows. */
+	public static final int PRINT_SHOP_PLANE_SIZE = 572;
+
+	/**
+	 * The 16 Apple II colors, in double hires bit pattern order (see
+	 * {@link #processDoubleHiresColorLine}).
+	 */
+	private static final int[] APPLE_II_COLORS = {
+			0x000000, 0xff0000, 0x800000, 0xff8000,	// black, magenta, brown, orange
+			0x008000, 0x808080, 0x00ff00, 0xffff00,	// dark green, gray1, green, yellow
+			0x000080, 0xff00ff, 0x808080, 0xff80c0,	// dark blue, violet, gray2, pink
+			0x0000a0, 0x0000ff, 0x00c080, 0xffffff	// medium blue, light blue, aqua, white
+	};
+	/**
+	 * Lo-res color number to its double hires pattern (the same color): lo-res numbers
+	 * 0-15 are black, magenta, dark blue, purple, dark green, gray1, medium blue, light
+	 * blue, brown, orange, gray2, pink, green, yellow, aqua and white.  The two
+	 * numberings differ by swapping bits 1 and 3.
+	 */
+	private static final int[] LORES_TO_DOUBLE_HIRES = { 0, 1, 8, 9, 4, 5, 12, 13, 2, 3, 10, 11, 6, 7, 14, 15 };
+	/**
+	 * Print Shop GS inks, indexed yellow*4 + magenta*2 + cyan: white (no ink), blue, red,
+	 * purple, yellow, green, orange and black (all three inks).
+	 */
+	private static final int[] PRINT_SHOP_COLORS = {
+			0xffffff, 0x0000ff, 0xff0000, 0xcc00cc, 0xffff00, 0x00ff00, 0xff6600, 0x000000
+	};
+
+	/**
+	 * Suggest a mode for an 8-bit binary file from its load address and length, or
+	 * return 0 when it does not look like a lo-res screen or a Print Shop graphic.
+	 * Both the address and the length must match, so other binaries of the same
+	 * length stay with the binary filter:
+	 * <ul>
+	 * <li>lo-res: loaded at $0400 (text page 1), 1016 to 1024 bytes (the last 8
+	 *     bytes of the page are a screen hole and are often left out);</li>
+	 * <li>double lo-res: loaded at $0400, 2040 to 2048 bytes (two pages);</li>
+	 * <li>Print Shop one color graphic: loaded at $5800, exactly 572 bytes, the
+	 *     address Print Shop graphics are conventionally saved from.</li>
+	 * </ul>
+	 * @param address the load address (DOS 3.3 binary header, ProDOS BIN auxiliary type)
+	 * @param length the file length in bytes
+	 */
+	public static int suggestEightBitMode(int address, int length) {
+		if (address == 0x0400 && length >= LORES_PAGE_MINIMUM && length <= LORES_PAGE_SIZE) {
+			return MODE_LORES;
+		} else if (address == 0x0400 && length >= LORES_PAGE_SIZE + LORES_PAGE_MINIMUM
+				&& length <= 2 * LORES_PAGE_SIZE) {
+			return MODE_DOUBLE_LORES;
+		} else if (address == 0x5800 && length == PRINT_SHOP_PLANE_SIZE) {
+			return MODE_PRINT_SHOP;
+		}
+		return 0;
+	}
+
+	/**
+	 * Build a lo-res (40x48) or double lo-res (80x48) screen.
+	 * <p>
+	 * A lo-res page is the 1K text page 1 ($0400-$07FF).  Text row r (0-23) starts at
+	 * offset (r &amp; 7) * $80 + (r / 8) * $28, the same interleave as the text screen,
+	 * and each of its 40 bytes holds two blocks: the low nibble is the upper block
+	 * (line 2r) and the high nibble the lower block (line 2r+1).
+	 * <p>
+	 * A double lo-res file is 2K: the auxiliary memory page first, then the main
+	 * memory page, the order this filter already uses for double hires (the first 8K
+	 * of a 16K picture is auxiliary memory).  On screen the auxiliary byte is the left
+	 * (even) column of each pair.  The hardware shows an auxiliary nibble shifted by
+	 * one bit, so its lo-res color is the stored nibble rotated left by one bit (as
+	 * emulators such as AppleWin draw it); a main memory nibble is the color itself.
+	 * <p>
+	 * Lo-res blocks are drawn 7 by 4 image pixels (a 280x192 image, like hires) and
+	 * double lo-res blocks 7 by 8 (a 560x384 image, like double hires).
+	 */
+	protected AppleImage buildLoresImage(byte[] fileData, boolean doubleLores) {
+		int required = doubleLores ? LORES_PAGE_SIZE + LORES_PAGE_MINIMUM : LORES_PAGE_MINIMUM;
+		if (fileData.length < required) {
+			throw new IllegalArgumentException("A lo-res screen needs " + required //$NON-NLS-1$
+					+ " bytes; this file has " + fileData.length); //$NON-NLS-1$
+		}
+		int columns = doubleLores ? 80 : 40;
+		int blockWidth = 7;
+		int blockHeight = doubleLores ? 8 : 4;
+		AppleImage image = AppleImage.create(columns * blockWidth, 48 * blockHeight);
+		for (int row = 0; row < 24; row++) {
+			int rowOffset = (row & 7) * 0x80 + (row >> 3) * 0x28;
+			for (int column = 0; column < columns; column++) {
+				int value;
+				boolean auxiliary = doubleLores && (column % 2 == 0);
+				if (doubleLores) {
+					int page = auxiliary ? 0 : LORES_PAGE_SIZE;
+					value = AppleUtil.getUnsignedByte(fileData[page + rowOffset + column / 2]);
+				} else {
+					value = AppleUtil.getUnsignedByte(fileData[rowOffset + column]);
+				}
+				int upper = value & 0x0f;
+				int lower = value >> 4;
+				if (auxiliary) {
+					upper = rotateNibbleLeft(upper);
+					lower = rotateNibbleLeft(lower);
+				}
+				fillBlock(image, column * blockWidth, row * 2 * blockHeight, blockWidth, blockHeight,
+						APPLE_II_COLORS[LORES_TO_DOUBLE_HIRES[upper]]);
+				fillBlock(image, column * blockWidth, (row * 2 + 1) * blockHeight, blockWidth, blockHeight,
+						APPLE_II_COLORS[LORES_TO_DOUBLE_HIRES[lower]]);
+			}
+		}
+		return image;
+	}
+
+	/** Rotate a 4 bit value left by one bit. */
+	private static int rotateNibbleLeft(int nibble) {
+		return ((nibble << 1) & 0x0e) | (nibble >> 3);
+	}
+
+	/** Fill a rectangle of the image with one color. */
+	private static void fillBlock(AppleImage image, int left, int top, int width, int height, int color) {
+		for (int y = top; y < top + height; y++) {
+			for (int x = left; x < left + width; x++) {
+				image.setPoint(x, y, color);
+			}
+		}
+	}
+
+	/**
+	 * Build a Print Shop graphic: 88x52 pixels, 11 bytes a row, the leftmost pixel in
+	 * the high bit of a byte.  A one color graphic (572 bytes) prints a set bit as
+	 * black ink on white paper.  A Print Shop GS color graphic (1716 bytes) is three
+	 * such planes in turn, yellow, magenta and cyan, mixed like ribbon inks.
+	 * <p>
+	 * Print Shop prints a graphic twice as wide and three times as tall as it is
+	 * stored, so each pixel is drawn 2 by 3 image pixels (a 176x156 image).
+	 * <p>
+	 * There is no Apple File Type Note for Print Shop graphics. The size, the bit order,
+	 * the plane order and the eight ink colors agree with the description in CiderPress
+	 * II's Print Shop notes (FileConv/Gfx/PrintShop-notes.md).
+	 * The 8-bit Print Shop stores its one color graphics in the same 572 byte layout.
+	 */
+	protected AppleImage buildPrintShopImage(byte[] fileData, boolean color) {
+		int planes = color ? 3 : 1;
+		if (fileData.length < planes * PRINT_SHOP_PLANE_SIZE) {
+			throw new IllegalArgumentException("A Print Shop graphic needs " //$NON-NLS-1$
+					+ planes * PRINT_SHOP_PLANE_SIZE + " bytes; this file has " + fileData.length); //$NON-NLS-1$
+		}
+		int bytesPerRow = PRINT_SHOP_WIDTH / 8;
+		AppleImage image = AppleImage.create(PRINT_SHOP_WIDTH * 2, PRINT_SHOP_HEIGHT * 3);
+		for (int y = 0; y < PRINT_SHOP_HEIGHT; y++) {
+			for (int x = 0; x < PRINT_SHOP_WIDTH; x++) {
+				int at = y * bytesPerRow + x / 8;
+				int mask = 0x80 >> (x % 8);
+				int rgb;
+				if (color) {
+					int ink = ((fileData[at] & mask) != 0 ? 4 : 0)
+							| ((fileData[PRINT_SHOP_PLANE_SIZE + at] & mask) != 0 ? 2 : 0)
+							| ((fileData[2 * PRINT_SHOP_PLANE_SIZE + at] & mask) != 0 ? 1 : 0);
+					rgb = PRINT_SHOP_COLORS[ink];
+				} else {
+					rgb = (fileData[at] & mask) != 0 ? 0x000000 : 0xffffff;
+				}
+				fillBlock(image, x * 2, y * 3, 2, 3, rgb);
+			}
+		}
+		return image;
+	}
+
+	/** Save an image in the reference image's format. */
+	private static byte[] saveImage(AppleImage image) {
+		try {
+			image.setFileExtension(referenceImage.getFileExtension());
+			ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+			image.save(outputStream);
+			return outputStream.toByteArray();
+		} catch (IOException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * Indicates the data is a PackBytes stream that unpacks to exactly one 3200 color
+	 * picture (38,400 bytes: 200 lines of pixels, then 200 palettes).
+	 */
+	public static boolean isPacked3200Picture(byte[] fileData) {
+		try {
+			return AppleUtil.unpackBytes(fileData).length == SHR_3200_SIZE;
+		} catch (IndexOutOfBoundsException ex) {
+			return false;
+		}
+	}
+
 	/**
 	 * Construct a series of icons based on the QuickDraw II Icon file format.
 	 * In ProDOS, this is the ICN ($Ca) file format.
@@ -604,5 +990,62 @@ public class GraphicsFileFilter implements FileFilter {
 	 */
 	public boolean isQuickDraw2Icon() {
 		return mode == MODE_QUICKDRAW2_ICON;
+	}
+
+	/**
+	 * Indicates if this is configured for Paintworks packed pictures ($C0/$0000).
+	 */
+	public boolean isPaintworksMode() {
+		return mode == MODE_SHR_PAINTWORKS;
+	}
+
+	/**
+	 * Indicates if this is configured for Apple Preferred Format pictures ($C0/$0002).
+	 */
+	public boolean isApplePreferredMode() {
+		return mode == MODE_SHR_APPLE_PREFERRED;
+	}
+
+	/**
+	 * Indicates if this is configured for packed 3200 color pictures ($F1/$0004 or $C0/$0004).
+	 */
+	public boolean isSuperHires3200PackedMode() {
+		return mode == MODE_SHR_3200_PACKED;
+	}
+
+	/**
+	 * Indicates if this is configured for lo-res screens.
+	 */
+	public boolean isLoresMode() {
+		return mode == MODE_LORES;
+	}
+
+	/**
+	 * Indicates if this is configured for double lo-res screens.
+	 */
+	public boolean isDoubleLoresMode() {
+		return mode == MODE_DOUBLE_LORES;
+	}
+
+	/**
+	 * Indicates if this is configured for Print Shop graphics (one color or color).
+	 */
+	public boolean isPrintShopMode() {
+		return mode == MODE_PRINT_SHOP || mode == MODE_PRINT_SHOP_COLOR;
+	}
+
+	/**
+	 * Indicates if this is configured for Print Shop GS color graphics.
+	 */
+	public boolean isPrintShopColorMode() {
+		return mode == MODE_PRINT_SHOP_COLOR;
+	}
+
+	/**
+	 * Indicates the picture has a (reversed) palette for every line: 3200 color mode,
+	 * packed or not.
+	 */
+	private boolean usesLinePalettes() {
+		return isSuperHires3200Mode() || isSuperHires3200PackedMode();
 	}
 }
