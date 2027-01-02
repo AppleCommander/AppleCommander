@@ -25,6 +25,7 @@ import com.webcodepro.applecommander.storage.DiskFullException;
 import com.webcodepro.applecommander.storage.FileEntry;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Implement directory functionality.
@@ -37,14 +38,26 @@ import java.util.List;
  */
 public class ProdosDirectoryEntry extends ProdosFileEntry implements DirectoryEntry {
 	private final ProdosSubdirectoryHeader subdirectoryHeader;
+	private final Set<Integer> ancestorBlocks;
 
 	/**
 	 * Constructor for ProdosDirectoryEntry.
 	 */
 	public ProdosDirectoryEntry(ProdosFormatDisk disk, int block, int offset,
 			ProdosSubdirectoryHeader subdirectoryHeader) {
+		this(disk, block, offset, subdirectoryHeader, Set.of());
+	}
+
+	/**
+	 * Constructor for a ProdosDirectoryEntry found by walking the folders whose
+	 * directory blocks are {@code ancestorBlocks}; listing it refuses to lead back
+	 * into any of them.
+	 */
+	public ProdosDirectoryEntry(ProdosFormatDisk disk, int block, int offset,
+			ProdosSubdirectoryHeader subdirectoryHeader, Set<Integer> ancestorBlocks) {
 		super(disk, block, offset);
 		this.subdirectoryHeader = subdirectoryHeader;
+		this.ancestorBlocks = ancestorBlocks;
 		subdirectoryHeader.setProdosDirectoryEntry(this);
 	}
 
@@ -71,7 +84,7 @@ public class ProdosDirectoryEntry extends ProdosFileEntry implements DirectoryEn
 	 * @throws DiskException
 	 */
 	public List<FileEntry> getFiles() throws DiskException {
-		return getDisk().getFiles(getSubdirectoryHeader().getFileEntryBlock());
+		return getDisk().getFiles(getSubdirectoryHeader().getFileEntryBlock(), ancestorBlocks);
 	}
 
 	/**

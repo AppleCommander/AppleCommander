@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Represents a ProDOS file entry on disk.
@@ -204,6 +205,14 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	}
 
 	/**
+	 * Indicate if this is a GS/OS extended file (storage type $5), which has
+	 * a data fork and a resource fork.
+	 */
+	public boolean isExtendedFile() {
+		return getStorageType() == 0x05;
+	}
+
+	/**
 	 * Get the key pointer.  This is either the data block (seedling),
 	 * index block (sapling), or master index block (tree).
 	 */
@@ -343,6 +352,12 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 * Compute the size of this file (in bytes).
 	 */
 	public int getSize() {
+		if (isExtendedFile() && getDisk().isInVolume(getKeyPointer())) {
+			// The directory EOF is the size of the extended key block;
+			// the file size is the data fork's EOF.
+			byte[] extendedKeyBlock = getDisk().readBlock(getKeyPointer());
+			return AppleUtil.get3ByteValue(extendedKeyBlock, ProdosFormatDisk.DATA_FORK_ENTRY + 5);
+		}
 		return getEofPosition();
 	}
 
@@ -487,6 +502,23 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 	 */
 	public byte[] getFileData() {
 		return getDisk().getFileData(this);
+	}
+
+	/**
+	 * Get the resource fork of a GS/OS extended file, or null if this file
+	 * has no resource fork.
+	 */
+	public byte[] getResourceForkData() {
+		return getDisk().getResourceForkData(this);
+	}
+
+	/**
+	 * Describe what is damaged in this entry (an invalid storage type, or a block
+	 * outside the volume), or empty when nothing was found.
+	 */
+	@Override
+	public Optional<String> getDamage() {
+		return getDisk().getDamage(this);
 	}
 
 	/**

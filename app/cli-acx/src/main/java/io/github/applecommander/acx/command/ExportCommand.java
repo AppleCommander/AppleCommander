@@ -23,6 +23,7 @@ import com.webcodepro.applecommander.storage.FileEntry;
 import com.webcodepro.applecommander.storage.FileFilter;
 import com.webcodepro.applecommander.storage.filters.BinaryFileFilter;
 import com.webcodepro.applecommander.storage.filters.HexDumpFileFilter;
+import com.webcodepro.applecommander.util.AppleUtil;
 import com.webcodepro.applecommander.util.filestreamer.FileStreamer;
 import com.webcodepro.applecommander.util.filestreamer.FileTuple;
 import com.webcodepro.applecommander.util.filestreamer.TypeOfFile;
@@ -80,8 +81,25 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
     public int handleCommand() throws Exception {
         validate();
         
-        Consumer<FileTuple> fileHandler = 
+        Consumer<FileTuple> writer = 
                 (outputFile == null) ? this::writeToStdout : this::writeToOutput;
+        // When exporting several files, one that cannot be read (a damaged one, say) is
+        // named and skipped, so the files after it are still exported; the exit code says
+        // something was skipped.
+        List<String> skipped = new ArrayList<>();
+        Consumer<FileTuple> fileHandler = tuple -> {
+            try {
+                writer.accept(tuple);
+            } catch (RuntimeException e) {
+                if (!isMultipleFiles() && globs.stream().noneMatch(g -> g.contains("*") || g.contains("?"))) {
+                    throw e;    // one named file: reported as an error, as before
+                }
+                String name = String.join("/", tuple.paths);
+                name = (name.isEmpty() ? "" : name + "/") + tuple.fileEntry.getFilename();
+                skipped.add(name);
+                System.err.printf("Skipped %s: %s%n", name, e.getMessage());
+            }
+        };
         
         FileStreamer.forDisks(selectedDisks())
                     .ignoreErrors(true)
@@ -91,6 +109,10 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
                     .stream()
                     .forEach(fileHandler);
                     
+        if (!skipped.isEmpty()) {
+            System.err.printf("%d file(s) could not be exported.%n", skipped.size());
+            return 1;
+        }
         return 0;
     }
     
@@ -116,16 +138,23 @@ public class ExportCommand extends ReadOnlyDiskImageCommandOptions {
         File file = outputFile;
         FileFilter ff = extraction.extractFunction.apply(tuple.fileEntry);
         if (file.isDirectory()) {
+            // Names come from the disk image, so each one is made a plain host name that
+            // cannot step out of the output directory.
+            for (String path : tuple.paths) {
+                file = new File(file, AppleUtil.getNiceFilename(path));
+            }
             if (!tuple.paths.isEmpty()) {
-                file = new File(outputFile, String.join(File.pathSeparator, tuple.paths));
                 boolean created = file.mkdirs();
                 if (created) LOG.info(String.format("Directory created: %s", file.getPath()));
             }
-            file = new File(file, ff.getSuggestedFileName(tuple.fileEntry));
+            file = new File(file, AppleUtil.getNiceFilename(ff.getSuggestedFileName(tuple.fileEntry)));
         }
+        // Read the file before creating the host file, so a file that cannot be read
+        // leaves nothing behind.
+        byte[] data = ff.filter(tuple.fileEntry);
         LOG.info(String.format("Writing to '%s'", file.getPath()));
         try (OutputStream out = new FileOutputStream(file)) {
-            out.write(ff.filter(tuple.fileEntry));
+            out.write(data);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
