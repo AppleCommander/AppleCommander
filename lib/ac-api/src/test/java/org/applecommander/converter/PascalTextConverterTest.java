@@ -143,6 +143,8 @@ public class PascalTextConverterTest {
     @Test
     public void testDecode() {
         PascalTextConverter converter = new PascalTextConverter();
-        assertEquals(PASCAL_TEXT, converter.toText(DataBuffer.wrap(ENCODED_TEXT)));
+        // toText ends lines with the platform line separator; the expected text block uses \n.
+        String text = converter.toText(DataBuffer.wrap(ENCODED_TEXT)).replace(System.lineSeparator(), "\n");
+        assertEquals(PASCAL_TEXT, text);
     }
 }
