@@ -26,6 +26,8 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.HelpCommand;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.ParseResult;
+import picocli.CommandLine.RunLast;
 
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -41,6 +43,7 @@ import java.util.logging.Logger;
     optionListHeading = "%nOptions:%n",
     description = "'acx' experimental utility", 
     subcommands = {
+            BatchCommand.class,
             CheckCommand.class,
             CompareCommand.class,
             ConvertCommand.class,
@@ -103,17 +106,15 @@ public class Main {
     	setAllLogLevels(Level.OFF);
     }
 
+    @Option(names = { "--output" }, paramLabel = "<file>", description = "Write the command's standard output "
+            + "to this file (UTF-8, no byte order mark) instead of the console. Give it before the command name.")
+    private java.io.File outputFile;
+
+    @Option(names = { "--append" }, description = "With --output, add to the end of the file instead of replacing it.")
+    private boolean appendOutput;
+
     public static void main(String[] args) {
-        CommandLine cmd = new CommandLine(new Main());
-        for (var name : HiddenProofCommand.PROOF_READER_FNS.keySet()) {
-            cmd.addSubcommand(name, new AbstractProofCommand.HiddenProofCommand());
-            // By default, the subcommand name remains "proof"; this makes it the subcommand
-            // name (more obvious which checker it is). It is not returned by "addSubcommand"!
-            cmd.getSubcommands().get(name).setCommandName(name);
-        }
-        cmd.setUsageHelpAutoWidth(true);
-        cmd.setExecutionExceptionHandler(new PrintExceptionMessageHandler());
-        cmd.setCaseInsensitiveEnumValuesAllowed(true);
+        CommandLine cmd = createCommandLine();
         if (args.length == 0) {
             cmd.usage(System.out);
             System.exit(1);
@@ -123,5 +124,34 @@ public class Main {
         int exitCode = cmd.execute(args);
         LOG.fine("Exiting with code " + exitCode);
         System.exit(exitCode);
+    }
+
+    /**
+     * Build a fully configured 'acx' command line. Each call returns a new one, so a caller
+     * (such as the batch command) can run several commands in one process.
+     */
+    public static CommandLine createCommandLine() {
+        Main main = new Main();
+        CommandLine cmd = new CommandLine(main);
+        for (var name : HiddenProofCommand.PROOF_READER_FNS.keySet()) {
+            cmd.addSubcommand(name, new AbstractProofCommand.HiddenProofCommand());
+            // By default, the subcommand name remains "proof"; this makes it the subcommand
+            // name (more obvious which checker it is). It is not returned by "addSubcommand"!
+            cmd.getSubcommands().get(name).setCommandName(name);
+        }
+        cmd.setUsageHelpAutoWidth(true);
+        cmd.setExecutionExceptionHandler(new PrintExceptionMessageHandler());
+        cmd.setCaseInsensitiveEnumValuesAllowed(true);
+        cmd.setExecutionStrategy(main::execute);
+        return cmd;
+    }
+
+    /** Run the parsed command, with its standard output in the --output file when one is given. */
+    private int execute(ParseResult parseResult) {
+        if (outputFile == null) {
+            return new RunLast().execute(parseResult);
+        }
+        return StandardOutputFile.run(outputFile.toPath(), appendOutput, parseResult.commandSpec().commandLine(),
+                () -> new RunLast().execute(parseResult));
     }
 }

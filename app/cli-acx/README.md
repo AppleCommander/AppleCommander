@@ -156,3 +156,53 @@ Name: /DEV.CD/
   DEVELOP         DIR      001 07/05/1990 06/25/1990        512          
 ProDOS format; 1701376 bytes free; 19270144 bytes used.
 ```
+
+## Output to a file
+
+`--output <file>`, given before the command name, writes that command's
+standard output to the file instead of the console: text as UTF-8 without a
+byte order mark, and file bytes (for example `export` to standard output)
+unchanged. The file is replaced; add `--append` to add to its end. Error
+messages still go to standard error. The file is not created when the command
+line itself is wrong.
+
+This is separate from the `-o`/`--output` options of `export`, `read` and
+`scan`, which are given after the command name and keep their meaning.
+
+```
+$ acx --output listing.json ls -d sample.po --json
+$ acx --output report.txt --append info -d sample.po
+```
+
+## Batch
+
+`acx batch <manifest>` runs many commands in one process. Each line of the
+manifest is one command, written as the words after `acx` (a leading `acx` is
+allowed). Words are separated by spaces; `'...'` quotes text exactly, and
+inside `"..."` only `\"` and `\` are escapes. A backslash outside quotes is an
+ordinary character, so Windows paths need quotes only when they contain
+spaces. A word that starts with `#` begins a comment; blank lines are skipped.
+Relative paths are relative to the current directory.
+
+```
+# build.acx
+create -d build/work.po --prodos -n WORK
+import -d build/work.po --text-high --name README docs/readme.txt
+--output build/listing.json ls -d build/work.po --json
+```
+
+```
+$ acx batch build.acx
+$ acx batch --keep-going --json build.acx > results.json
+```
+
+A manifest whose first character is `[` is JSON: an array with one item per
+command, each an array of argument strings (or a string read like a line).
+Use `-` to read the manifest from standard input.
+
+The batch stops at the first command that fails unless `--keep-going` is
+given, then prints one result line per command (`ok`, `failed (<exit code>)`
+or `skipped`). `--json` prints the results as one JSON object instead, with
+each command's standard output and standard error captured as text. The exit
+code is 0 when every command succeeded, 1 when any failed and 2 when the
+manifest cannot be read (nothing runs).
