@@ -113,9 +113,10 @@ public class GraphicsFileFilter implements FileFilter {
 	public byte[] filter(FileEntry fileEntry) {
 		byte[] fileData = fileEntry.getFileData();
 		AppleImage image = null;
-		if (isLoresMode() || isDoubleLoresMode() || isPrintShopMode()) {
+		if (isLoresMode() || isDoubleLoresMode() || isPrintShopMode() || isPrintShopPartMode()) {
 			try {
-				image = isPrintShopMode() ? buildPrintShopImage(fileData, isPrintShopColorMode())
+				image = isPrintShopPartMode() ? buildPrintShopPartImage(fileData, printShopAuxType)
+						: isPrintShopMode() ? buildPrintShopImage(fileData, isPrintShopColorMode())
 						: buildLoresImage(fileData, isDoubleLoresMode());
 			} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
 				// Too short or otherwise not a picture of this kind: show the bytes instead.
@@ -592,6 +593,11 @@ public class GraphicsFileFilter implements FileFilter {
 	public static final int MODE_PRINT_SHOP = 13;
 	/** Print Shop GS color graphic: three 572 byte planes (yellow, magenta, cyan). */
 	public static final int MODE_PRINT_SHOP_COLOR = 14;
+	/**
+	 * Print Shop GS pattern, border, pixel shapes, full panel or letterhead; the auxiliary
+	 * type says which (see {@link #setPrintShopPart(int)}).
+	 */
+	public static final int MODE_PRINT_SHOP_PART = 15;
 
 	/**
 	 * The bytes of a lo-res page that hold pixels: the last of the 24 rows ends at
@@ -631,6 +637,8 @@ public class GraphicsFileFilter implements FileFilter {
 	private static final int[] PRINT_SHOP_COLORS = {
 			0xffffff, 0x0000ff, 0xff0000, 0xcc00cc, 0xffff00, 0x00ff00, 0xff6600, 0x000000
 	};
+	/** The Print Shop GS auxiliary type, in {@link #MODE_PRINT_SHOP_PART}. */
+	private int printShopAuxType;
 
 	/**
 	 * Suggest a mode for an 8-bit binary file from its load address and length, or
@@ -766,6 +774,262 @@ public class GraphicsFileFilter implements FileFilter {
 			}
 		}
 		return image;
+	}
+
+	/** One bitmap of a Print Shop GS part: bytes a row, pixels a row used, rows. */
+	private record PrintShopTile(int bytesPerRow, int width, int rows) {
+		int size() { return bytesPerRow * rows; }
+	}
+
+	/**
+	 * Build a Print Shop GS pattern, border, pixel shapes, full panel or letterhead.
+	 * Each is one or more bitmaps, the leftmost pixel in the high bit of a byte; in color
+	 * each bitmap is three planes in turn (yellow, magenta, cyan, mixed as in
+	 * {@link #buildPrintShopImage}). The layouts were read from the Print Shop GS disks:
+	 * <ul>
+	 * <li>pattern ($C311, color $C321): one 30x18 tile, 4 bytes a row (72 bytes a plane);</li>
+	 * <li>border ($C312, color $C322): a 4-byte header, then a corner, a top side and a left
+	 *     side, each 23x14, 3 bytes a row (130 or 382 bytes);</li>
+	 * <li>pixel shapes ($C317, color $C327): a 14x14 shape, 2 bytes a row, then a 21x8
+	 *     shape, 3 bytes a row (52 or 156 bytes);</li>
+	 * <li>one color full panel ($C314): 440x364, 55 bytes a row, and one color letterhead
+	 *     ($C315): 480x192, 60 bytes a row, both packed with PackBits.</li>
+	 * </ul>
+	 * Tiles and shapes are drawn side by side, each pixel 2 by 3 like the graphics; a full
+	 * panel or letterhead is already in printed proportions and is drawn 1 by 1. Color full
+	 * panels and letterheads are drawn by {@link #buildPrintShopColorPanelImage}.
+	 */
+	protected AppleImage buildPrintShopPartImage(byte[] fileData, int auxType) {
+		if (auxType == 0xc316) {
+			return buildPrintShopFontImage(fileData);
+		}
+		if (auxType == 0xc324 || auxType == 0xc325) {
+			return auxType == 0xc324 ? buildPrintShopColorPanelImage(fileData, 440, 364)
+					: buildPrintShopColorPanelImage(fileData, 480, 192);
+		}
+		boolean color = (auxType & 0x00f0) == 0x0020;
+		int header = 0;
+		int pixelWidth = 2, pixelHeight = 3;
+		byte[] data = fileData;
+		List<PrintShopTile> tiles;
+		switch (auxType & 0x000f) {
+		case 1:
+			tiles = List.of(new PrintShopTile(4, 30, 18));
+			break;
+		case 2:
+			header = 4;
+			PrintShopTile side = new PrintShopTile(3, 23, 14);
+			tiles = List.of(side, side, side);
+			break;
+		case 7:
+			tiles = List.of(new PrintShopTile(2, 14, 14), new PrintShopTile(3, 21, 8));
+			break;
+		case 4:
+		case 5:
+			PrintShopTile panel = (auxType & 0x000f) == 4 ? new PrintShopTile(55, 440, 364)
+					: new PrintShopTile(60, 480, 192);
+			data = unpackBits(fileData, panel.size());
+			tiles = List.of(panel);
+			pixelWidth = 1;
+			pixelHeight = 1;
+			break;
+		default:
+			throw new IllegalArgumentException(String.format("Not a Print Shop GS part: $%04X", auxType)); //$NON-NLS-1$
+		}
+		int planes = color ? 3 : 1;
+		int needed = header + planes * tiles.stream().mapToInt(PrintShopTile::size).sum();
+		if (data.length < needed) {
+			throw new IllegalArgumentException("This Print Shop GS part needs " + needed //$NON-NLS-1$
+					+ " bytes; it has " + data.length); //$NON-NLS-1$
+		}
+		int gap = tiles.size() > 1 ? 2 : 0;
+		int width = tiles.stream().mapToInt(t -> t.width() + gap).sum() - gap;
+		int height = tiles.stream().mapToInt(PrintShopTile::rows).max().orElseThrow();
+		AppleImage image = AppleImage.create(width * pixelWidth, height * pixelHeight);
+		fillBlock(image, 0, 0, width * pixelWidth, height * pixelHeight, 0xffffff);
+		int at = header;
+		int left = 0;
+		for (PrintShopTile tile : tiles) {
+			for (int y = 0; y < tile.rows(); y++) {
+				for (int x = 0; x < tile.width(); x++) {
+					int offset = at + y * tile.bytesPerRow() + x / 8;
+					int mask = 0x80 >> (x % 8);
+					int rgb;
+					if (color) {
+						int ink = ((data[offset] & mask) != 0 ? 4 : 0)
+								| ((data[offset + tile.size()] & mask) != 0 ? 2 : 0)
+								| ((data[offset + 2 * tile.size()] & mask) != 0 ? 1 : 0);
+						rgb = PRINT_SHOP_COLORS[ink];
+					} else {
+						rgb = (data[offset] & mask) != 0 ? 0x000000 : 0xffffff;
+					}
+					fillBlock(image, (left + x) * pixelWidth, y * pixelHeight, pixelWidth, pixelHeight, rgb);
+				}
+			}
+			at += planes * tile.size();
+			left += tile.width() + gap;
+		}
+		return image;
+	}
+
+	/**
+	 * Build a Print Shop GS color full panel ($C324, 440x364) or letterhead ($C325, 480x192).
+	 * The first byte says which inks the picture uses: bit k (1 to 7) for ink k, numbered as
+	 * {@link #PRINT_SHOP_COLORS} are (yellow 4, magenta 2, cyan 1). A bitmap for each ink
+	 * used follows, from ink 1 up, the leftmost pixel in the high bit of a byte; where
+	 * bitmaps overlap their ink numbers are ORed. The bitmaps are packed as one stream by
+	 * {@link #unpackPanel}. The layout agrees with every color panel and letterhead on the
+	 * Print Shop GS disks (each unpacks to exactly its bitmaps) and with the description in
+	 * Walter Tengler's MegaconvertGS (github.com/portwally/MegaconvertGS, PSPanel.s).
+	 */
+	protected AppleImage buildPrintShopColorPanelImage(byte[] fileData, int width, int height) {
+		if (fileData.length < 2) {
+			throw new IllegalArgumentException("A Print Shop GS color panel needs a byte of inks and its bitmaps"); //$NON-NLS-1$
+		}
+		int inkMask = fileData[0] & 0xfe;
+		if (inkMask == 0) {
+			throw new IllegalArgumentException("A Print Shop GS color panel uses one ink at least"); //$NON-NLS-1$
+		}
+		int bytesPerRow = width / 8;
+		int planeSize = bytesPerRow * height;
+		int[] inks = java.util.stream.IntStream.rangeClosed(1, 7).filter(k -> (inkMask >> k & 1) != 0).toArray();
+		byte[] data = unpackPanel(fileData, 1, inks.length * planeSize);
+		AppleImage image = AppleImage.create(width, height);
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				int offset = y * bytesPerRow + x / 8;
+				int mask = 0x80 >> (x % 8);
+				int ink = 0;
+				for (int p = 0; p < inks.length; p++) {
+					if ((data[p * planeSize + offset] & mask) != 0) {
+						ink |= inks[p];
+					}
+				}
+				image.setPoint(x, y, PRINT_SHOP_COLORS[ink]);
+			}
+		}
+		return image;
+	}
+
+	/**
+	 * Unpack a Print Shop GS color panel's bitmaps, starting at {@code from}, to exactly
+	 * {@code size} bytes. A count byte n of 0-127 copies the next n+1 bytes and 129-255
+	 * repeats the next byte 257-n times, as in PackBits; 128 is followed by a little-endian
+	 * word count and a byte repeated that many times. Runs cross rows and bitmaps.
+	 */
+	static byte[] unpackPanel(byte[] packed, int from, int size) {
+		byte[] out = new byte[size];
+		int in = from, at = 0;
+		while (in < packed.length && at < size) {
+			int n = packed[in++] & 0xff;
+			int count;
+			if (n < 128) {
+				count = Math.min(n + 1, Math.min(size - at, packed.length - in));
+				System.arraycopy(packed, in, out, at, count);
+				in += n + 1;
+			} else {
+				if (n == 128) {
+					if (in + 2 >= packed.length) break;
+					count = AppleUtil.getWordValue(packed, in);
+					in += 2;
+				} else {
+					count = 257 - n;
+				}
+				if (in >= packed.length) break;
+				count = Math.min(count, size - at);
+				Arrays.fill(out, at, at + count, packed[in++]);
+			}
+			at += count;
+		}
+		if (at < size) {
+			throw new IllegalArgumentException("Packed panel ends after " + at + " of " + size + " bytes"); //$NON-NLS-1$
+		}
+		return out;
+	}
+
+	/** Characters in a Print Shop GS font: $20 (space) to $7E. */
+	private static final int PRINT_SHOP_FONT_CHARACTERS = 95;
+	/** The tables of a Print Shop GS font end here; glyphs follow. */
+	private static final int PRINT_SHOP_FONT_TABLES = 0x17e;
+
+	/**
+	 * Build a sheet of a Print Shop GS font ($F8/$C316): characters $21 to $7E in rows of 16.
+	 * The layout was read from the fonts on the Print Shop GS disks: 95 widths (one byte per
+	 * character from $20), a byte, 95 heights, a byte, then 95 little-endian offsets of the
+	 * glyphs from the start of the file. A glyph is its height in rows of (width + 7) / 8
+	 * bytes, the leftmost pixel in a byte's high bit, drawn from the top of the line (a
+	 * descender makes a glyph taller). The space has no glyph. A glyph that lies outside the
+	 * file, or inside the tables, means this is not such a font.
+	 */
+	protected AppleImage buildPrintShopFontImage(byte[] data) {
+		int tables = PRINT_SHOP_FONT_TABLES;
+		if (data.length < tables) {
+			throw new IllegalArgumentException("A Print Shop GS font needs " + tables + " bytes of tables"); //$NON-NLS-1$
+		}
+		int cellWidth = 0, cellHeight = 0;
+		for (int i = 1; i < PRINT_SHOP_FONT_CHARACTERS; i++) {
+			int width = data[i] & 0xff;
+			int height = data[96 + i] & 0xff;
+			if (width == 0 || height == 0) continue;
+			int offset = AppleUtil.getWordValue(data, 192 + 2 * i);
+			if (offset < tables || offset + (width + 7) / 8 * height > data.length) {
+				throw new IllegalArgumentException("Glyph " + i + " lies outside the font"); //$NON-NLS-1$
+			}
+			cellWidth = Math.max(cellWidth, width);
+			cellHeight = Math.max(cellHeight, height);
+		}
+		if (cellWidth == 0) {
+			throw new IllegalArgumentException("The font has no glyphs"); //$NON-NLS-1$
+		}
+		cellWidth += 2;
+		cellHeight += 2;
+		int columns = 16;
+		int rows = (PRINT_SHOP_FONT_CHARACTERS - 1 + columns - 1) / columns;
+		AppleImage image = AppleImage.create(columns * cellWidth, rows * cellHeight);
+		fillBlock(image, 0, 0, columns * cellWidth, rows * cellHeight, 0xffffff);
+		for (int i = 1; i < PRINT_SHOP_FONT_CHARACTERS; i++) {
+			int width = data[i] & 0xff;
+			int height = data[96 + i] & 0xff;
+			if (width == 0 || height == 0) continue;
+			int offset = AppleUtil.getWordValue(data, 192 + 2 * i);
+			int bytesPerRow = (width + 7) / 8;
+			int left = (i - 1) % columns * cellWidth + 1;
+			int top = (i - 1) / columns * cellHeight + 1;
+			for (int y = 0; y < height; y++) {
+				for (int x = 0; x < width; x++) {
+					if ((data[offset + y * bytesPerRow + x / 8] & (0x80 >> (x % 8))) != 0) {
+						image.setPoint(left + x, top + y, 0x000000);
+					}
+				}
+			}
+		}
+		return image;
+	}
+
+	/**
+	 * Unpack PackBits data (a count byte n: 0-127 copies the next n+1 bytes, 129-255 repeats
+	 * the next byte 257-n times, 128 does nothing) to exactly {@code size} bytes.
+	 */
+	static byte[] unpackBits(byte[] packed, int size) {
+		byte[] out = new byte[size];
+		int in = 0, at = 0;
+		while (in < packed.length && at < size) {
+			int n = packed[in++] & 0xff;
+			if (n < 128) {
+				int count = Math.min(n + 1, size - at);
+				System.arraycopy(packed, in, out, at, count);
+				in += n + 1;
+				at += count;
+			} else if (n > 128) {
+				int count = Math.min(257 - n, size - at);
+				Arrays.fill(out, at, at + count, packed[in++]);
+				at += count;
+			}
+		}
+		if (at < size) {
+			throw new IllegalArgumentException("Packed picture ends after " + at + " of " + size + " bytes"); //$NON-NLS-1$
+		}
+		return out;
 	}
 
 	/** Save an image in the reference image's format. */
@@ -1032,6 +1296,40 @@ public class GraphicsFileFilter implements FileFilter {
 	 */
 	public boolean isPrintShopMode() {
 		return mode == MODE_PRINT_SHOP || mode == MODE_PRINT_SHOP_COLOR;
+	}
+
+	/**
+	 * Indicates if this is configured for a Print Shop GS pattern, border, pixel shapes,
+	 * full panel or letterhead.
+	 */
+	public boolean isPrintShopPartMode() {
+		return mode == MODE_PRINT_SHOP_PART;
+	}
+
+	/**
+	 * True for the Print Shop GS ($F8) auxiliary types {@link #setPrintShopPart(int)} draws.
+	 */
+	public static boolean isPrintShopPart(int auxType) {
+		switch (auxType) {
+		case 0xc311: case 0xc321:	// pattern
+		case 0xc312: case 0xc322:	// border
+		case 0xc317: case 0xc327:	// pixel shapes
+		case 0xc314: case 0xc315:	// one color full panel, letterhead
+		case 0xc324: case 0xc325:	// color full panel, letterhead
+		case 0xc316:				// font
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	/** Draw a Print Shop GS part of the given auxiliary type; see {@link #isPrintShopPart(int)}. */
+	public void setPrintShopPart(int auxType) {
+		if (!isPrintShopPart(auxType)) {
+			throw new IllegalArgumentException(String.format("Not a Print Shop GS part: $%04X", auxType)); //$NON-NLS-1$
+		}
+		this.mode = MODE_PRINT_SHOP_PART;
+		this.printShopAuxType = auxType;
 	}
 
 	/**

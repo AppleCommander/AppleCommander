@@ -621,6 +621,11 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 						: GraphicsFileFilter.MODE_PRINT_SHOP_COLOR);
 				return filter;
 			}
+			if (GraphicsFileFilter.isPrintShopPart(auxtype)) {	// patterns, borders, panels...
+				GraphicsFileFilter filter = new GraphicsFileFilter();
+				filter.setPrintShopPart(auxtype);
+				return filter;
+			}
 			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...
