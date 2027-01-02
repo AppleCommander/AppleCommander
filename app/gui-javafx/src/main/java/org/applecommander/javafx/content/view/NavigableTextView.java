@@ -69,6 +69,10 @@ public abstract class NavigableTextView implements FileContentView {
         });
         this.textFlow = new TextFlow();
         this.textFlow.relocate(0, 0);
+        // Colors follow the theme's text color, which is known once the text is in a scene.
+        this.textFlow.sceneProperty().addListener((_, _, scene) -> {
+            if (scene != null) javafx.application.Platform.runLater(this::applyTextColors);
+        });
         this.highlight = new Path();
         this.highlight.relocate(0, 0);
         this.highlight.setManaged(false);
@@ -172,9 +176,7 @@ public abstract class NavigableTextView implements FileContentView {
     public final void refresh() {
         TextBuilder builder = new TextBuilder();
         build(builder);
-        Text text = new Text(builder.getText());
-        text.setFont(font);
-        textFlow.getChildren().setAll(text);
+        textFlow.getChildren().setAll(textNodes(builder));
         clickableRanges.clear();
         clickableRanges.addAll(builder.getClickableRanges());
         highlightedRanges.clear();
@@ -188,6 +190,61 @@ public abstract class NavigableTextView implements FileContentView {
         recalculateHighlightedRanges();
     }
 
+    /// The text as plain pieces and colored ones (one `Text` each, colored by its kind).
+    private List<Text> textNodes(TextBuilder builder) {
+        String all = builder.getText();
+        List<Text> nodes = new ArrayList<>();
+        int at = 0;
+        for (Map.Entry<Range, TextKind> entry : builder.getColoredRanges().entrySet()) {
+            Range range = entry.getKey();
+            if (range.first() < at || range.last() >= all.length()) continue;
+            if (range.first() > at) nodes.add(textNode(all.substring(at, range.first()), null));
+            nodes.add(textNode(all.substring(range.first(), range.last() + 1), entry.getValue()));
+            at = range.last() + 1;
+        }
+        if (at < all.length() || nodes.isEmpty()) nodes.add(textNode(all.substring(at), null));
+        return nodes;
+    }
+    private Text textNode(String content, TextKind kind) {
+        Text text = new Text(content);
+        text.setFont(font);
+        text.setUserData(kind);
+        return text;
+    }
+
+    /// Color the colored pieces for the theme: darker colors when the theme's plain text is
+    /// dark (a light background), lighter ones when it is light.
+    private void applyTextColors() {
+        boolean lightText = false;
+        for (Node node : textFlow.getChildren()) {
+            if (node instanceof Text text && text.getUserData() == null) {
+                lightText = text.getFill() instanceof Color color && color.getBrightness() > 0.5;
+                break;
+            }
+        }
+        for (Node node : textFlow.getChildren()) {
+            if (node instanceof Text text && text.getUserData() instanceof TextKind kind) {
+                text.setStyle("-fx-fill: " + (lightText ? kind.onDark : kind.onLight) + ";");
+            }
+        }
+    }
+
+    /// What a colored piece of text is, with its color on light and on dark backgrounds
+    /// (the colors the SWT Applesoft listing uses).
+    public enum TextKind {
+        KEYWORD("#0000c0", "#c0c0ff"),
+        STRING("#008000", "#80ff80"),
+        SEPARATOR("#c00000", "#ff8080"),
+        COMMENT("#707070", "#a0a0a0");
+
+        private final String onLight;
+        private final String onDark;
+        TextKind(String onLight, String onDark) {
+            this.onLight = onLight;
+            this.onDark = onDark;
+        }
+    }
+
     /// Update the highlighted link ranges.
     public void recalculateHighlightedRanges() {
         // Force any updates to be applied before calculating the highlights.
@@ -195,6 +252,7 @@ public abstract class NavigableTextView implements FileContentView {
             Parent root = this.textFlow.getScene().getRoot();
             root.applyCss();
             root.layout();
+            applyTextColors();
         }
 
         List<Node> nodes = new ArrayList<>();
@@ -223,6 +281,7 @@ public abstract class NavigableTextView implements FileContentView {
         private final Map<Range,Integer> navigableLinks = new HashMap<>();
         private final Map<Integer,Range> navigableTargets = new HashMap<>();
         private final Map<Range,Integer> customLinks = new HashMap<>();
+        private final SortedMap<Range,TextKind> coloredRanges = new TreeMap<>(Comparator.comparingInt(Range::first));
 
         public String getText() {
             return sb.toString();
@@ -241,6 +300,14 @@ public abstract class NavigableTextView implements FileContentView {
         }
         public Map<Range, Integer> getCustomLinks() {
             return customLinks;
+        }
+        public SortedMap<Range, TextKind> getColoredRanges() {
+            return coloredRanges;
+        }
+        /// Add text shown in the color of its kind (keyword, string and so on).
+        public void addColoredText(TextKind kind, String text) {
+            if (text.isEmpty()) return;
+            coloredRanges.put(addTextAsRange("%s", text), kind);
         }
 
         public int length() {
