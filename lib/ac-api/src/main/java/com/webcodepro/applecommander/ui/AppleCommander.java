@@ -32,8 +32,10 @@ public class AppleCommander {
 		String version = AppleCommander.class.getPackage().getImplementationVersion();
 		if (version == null) {
 			// When run under the Java Module system (JPMS) we need to get it a different way.
-			version = AppleCommander.class.getModule()
-				.getDescriptor()
+			// On the class path (tests, or a jar without a manifest version) there is no
+			// module descriptor at all.
+			java.lang.module.ModuleDescriptor descriptor = AppleCommander.class.getModule().getDescriptor();
+			version = descriptor == null ? "Development Build" : descriptor
 				.version()
 				.map(Object::toString)
 				.orElse("Development Build");

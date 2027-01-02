@@ -91,7 +91,8 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 //	private static final int CODE_SPECIAL_4 = 0x13;
 //	private static final int CODE_SPECIAL_5 = 0x14;
 //	private static final int CODE_SPECIAL_6 = 0x15;
-//	private static final int CODE_TAB = 0x16;
+	private static final int CODE_TAB = 0x16;
+	/** Tab fill bytes are not output; the tab ($16) itself is. */
 //	private static final int CODE_TAB_FILL = 0x17;
 //	private static final int CODE_RESERVED2 = 0x18;
 	/*
@@ -168,6 +169,8 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 			
 			if (byte0 == COMMAND_EOF && byte1 == COMMAND_EOF) {
 				break;
+			} else if (byte1 == 0x1e) {			// a version word ($1E high byte); AppleWorks skips it
+				continue;
 			} else if (byte1 == 0xd0) {			// Carriage return line records
 				handleReturn(printWriter);
 			} else if (byte1 > 0xd0) {				// Command line records
@@ -193,10 +196,14 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 	 * Deal with an individual text record.
 	 */
 	protected int handleTextRecord(byte[] fileData, PrintWriter printWriter, int offset) {
-		/* byte2 */ AppleUtil.getUnsignedByte(fileData[offset++]);
+		if (offset + 1 >= fileData.length) return fileData.length;
+		int byte2 = AppleUtil.getUnsignedByte(fileData[offset++]);
 		int byte3 = AppleUtil.getUnsignedByte(fileData[offset++]);
 		boolean addReturn = (byte3 >= 0x80);
 		int length = (byte3 & 0x7f);
+		if (byte2 == 0xff) {	// a tab ruler record: its bytes are the ruler, not text
+			return Math.min(fileData.length, offset + length);
+		}
 		while ((length > 0) && (offset < fileData.length)) {
 			byte ch = fileData[offset++];
 			length--;
@@ -206,13 +213,11 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 				else handleSpecialCodesAsText(printWriter, ch);
 			} else {
 				if (isHtmlRendering() && ch == ' ') {
-					int extraSpaces = 0;
-					while (fileData[offset+extraSpaces] == ' ') {
-						extraSpaces++;
-					}
-					if (extraSpaces > 0) {
+					// Only look at spaces inside this record; the next record's
+					// length byte can also be $20.
+					if (length > 0 && offset < fileData.length && fileData[offset] == ' ') {
 						printWriter.print("&nbsp;"); //$NON-NLS-1$
-						while (fileData[offset] == ' ') {
+						while (length > 0 && offset < fileData.length && fileData[offset] == ' ') {
 							offset++;
 							length--;
 							printWriter.print("&nbsp;"); //$NON-NLS-1$
@@ -220,6 +225,10 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 					} else {
 						printWriter.print((char)ch);
 					}
+				} else if (isHtmlRendering()) {
+					printWriter.print(escapeHtml((char)ch));
+				} else if (isRtfRendering()) {
+					printWriter.print(escapeRtf((char)ch));
 				} else {
 					printWriter.print((char)ch);
 				}
@@ -227,6 +236,28 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 		}
 		if (addReturn) handleReturn(printWriter);
 		return offset;
+	}
+	/**
+	 * Escape the characters HTML gives a meaning.
+	 */
+	protected String escapeHtml(char ch) {
+		switch (ch) {
+			case '<':	return "&lt;"; //$NON-NLS-1$
+			case '>':	return "&gt;"; //$NON-NLS-1$
+			case '&':	return "&amp;"; //$NON-NLS-1$
+			default:	return String.valueOf(ch);
+		}
+	}
+	/**
+	 * Escape the characters RTF gives a meaning.
+	 */
+	protected String escapeRtf(char ch) {
+		switch (ch) {
+			case '\\':
+			case '{':
+			case '}':	return "\\" + ch; //$NON-NLS-1$
+			default:	return String.valueOf(ch);
+		}
 	}
 	/**
 	 * Deal with carriage-return.
@@ -268,6 +299,9 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 			case CODE_STICKY_SPACE:
 						printWriter.print("&nbsp;"); //$NON-NLS-1$
 						break;
+			case CODE_TAB:
+						printWriter.print("<span style=\"white-space: pre\">\t</span>"); //$NON-NLS-1$
+						break;
 			default:	handleSpecialCodesAsText(printWriter, ch);
 						break;
 		}
@@ -290,7 +324,7 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 						printWriter.print("\\ul "); //$NON-NLS-1$
 						break;
 			case CODE_UNDERLINE_OFF:
-						printWriter.print("\\ulnone"); //$NON-NLS-1$
+						printWriter.print("\\ulnone ");//$NON-NLS-1$
 						break;
 			case CODE_SUPERSCRIPT_ON:
 						printWriter.print("\\super "); //$NON-NLS-1$
@@ -303,7 +337,10 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 						printWriter.print("\\nosupersub "); //$NON-NLS-1$
 						break;
 			case CODE_STICKY_SPACE:
-						printWriter.print(" "); //$NON-NLS-1$
+						printWriter.print("\\~"); //$NON-NLS-1$
+						break;
+			case CODE_TAB:
+						printWriter.print("\\tab "); //$NON-NLS-1$
 						break;
 			default:	handleSpecialCodesAsText(printWriter, ch);
 						break;
@@ -316,6 +353,12 @@ public class AppleWorksWordProcessorFileFilter implements FileFilter {
 		switch (ch) {
 			case CODE_PAGE_NUMBER:
 						printWriter.print("[Page#]"); //$NON-NLS-1$
+						break;
+			case CODE_STICKY_SPACE:
+						printWriter.print(' ');
+						break;
+			case CODE_TAB:
+						printWriter.print('\t');
 						break;
 			case CODE_DATE:
 						SimpleDateFormat dateFormat = new SimpleDateFormat("MM/dd/yy"); //$NON-NLS-1$
