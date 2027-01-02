@@ -34,6 +34,8 @@ public enum ExportMethod {
     APPLESOFT(ignored -> new ApplesoftFileFilter(), "bas", "applesoft"),
     APPLEWORKS_DATABASE(ignored -> new AppleWorksDataBaseFileFilter(), "adb"),
     APPLEWORKS_SPREADSHEET(ignored -> new AppleWorksSpreadSheetFileFilter(), "asp"),
+    APPLEWORKS_GS_DATABASE(ignored -> new AppleWorksGSDataBaseFileFilter(), "awgs-db", "gdb"),
+    APPLEWORKS_GS_SPREADSHEET(ignored -> new AppleWorksGSSpreadSheetFileFilter(), "awgs-ss", "gss"),
     APPLEWORKS_WORDPROCESSOR(ignored -> new AppleWorksWordProcessorFileFilter(), "awp"),
     ASSEMBLY_SOURCE(ignored -> new AssemblySourceFileFilter(), "asm", "assembly"),
     BINARY(ignored -> new BinaryFileFilter(), "bin", "binary"),
