@@ -582,6 +582,16 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			}
 			// fall through to BinaryFileFilter...
 			break;
+		case 0xc8:		// FNT
+			if (auxtype == 0x0000 && IigsFontFileFilter.isFont(getFileData())) {	// QuickDraw II font
+				return new IigsFontFileFilter();
+			}
+			break;
+		case 0xd8:		// SND
+			if (auxtype == 0x0000 && IigsSoundFileFilter.isSound(getFileData())) {	// Audio IFF or raw sample
+				return new IigsSoundFileFilter();
+			}
+			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...
 				GraphicsFileFilter filter = new GraphicsFileFilter();
