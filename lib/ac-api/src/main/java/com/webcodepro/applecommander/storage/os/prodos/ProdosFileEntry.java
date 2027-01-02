@@ -543,6 +543,26 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 			return new AppleWorksWordProcessorFileFilter();
 		case 0x1b:		// ASP
 			return new AppleWorksSpreadSheetFileFilter();
+		case 0x51:		// GSS
+			if (auxtype == 0x8010) {	// AppleWorks GS spreadsheet
+				return new AppleWorksGSSpreadSheetFileFilter();
+			}
+			break;
+		case 0x52:		// GDB
+			if (auxtype == 0x8010) {	// AppleWorks GS database
+				return new AppleWorksGSDataBaseFileFilter();
+			}
+			break;
+		case 0x53:		// DRW
+			if (auxtype == 0x8010) {	// AppleWorks GS graphics
+				return new AppleWorksGSGraphicsFileFilter();
+			}
+			break;
+		case 0x54:		// GDP
+			if (auxtype == 0x8010) {	// AppleWorks GS page layout
+				return new AppleWorksGSPageLayoutFileFilter();
+			}
+			break;
 		case 0xfc:		// BAS
 			return new ApplesoftFileFilter();
 		case 0xfa:		// INT
@@ -581,6 +601,16 @@ public class ProdosFileEntry extends ProdosCommonEntry implements FileEntry {
 				return filter;
 			}
 			// fall through to BinaryFileFilter...
+			break;
+		case 0xc8:		// FNT
+			if (auxtype == 0x0000 && IigsFontFileFilter.isFont(getFileData())) {	// QuickDraw II font
+				return new IigsFontFileFilter();
+			}
+			break;
+		case 0xd8:		// SND
+			if (auxtype == 0x0000 && IigsSoundFileFilter.isSound(getFileData())) {	// Audio IFF or raw sample
+				return new IigsSoundFileFilter();
+			}
 			break;
 		case 0xca:		// ICN
 			{	// This is a trick to fix the scope on the filter variable...
