@@ -24,6 +24,7 @@ import org.applecommander.change.ChangeRegistry;
 import org.applecommander.device.BlockDevice;
 import org.applecommander.filestore.FileEntry;
 import org.applecommander.filestore.FileStore;
+import org.applecommander.os.DiskOptimizer;
 import org.applecommander.ui.DisplayColumn;
 import org.applecommander.ui.DisplayMode;
 import org.applecommander.usage.ComputedBlockUsage;
@@ -129,6 +130,9 @@ public class PascalFileStore extends ChangeRegistry<FileStore.FileStoreChangeEve
 
     @Override
     public <T> Optional<T> get(Class<T> iface) {
+        if (iface == DiskOptimizer.class) {
+            return Optional.of(iface.cast(new PascalFileStoreOptimizer(this, device)));
+        }
         return Container.get(iface, device, usage);
     }
 
